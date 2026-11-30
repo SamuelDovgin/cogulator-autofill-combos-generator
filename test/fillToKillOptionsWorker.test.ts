@@ -162,7 +162,7 @@ it('fits organic and regular gags into distinct available Toon slots', async () 
     const mixedOrganicOptions = solve({
       ...safeRequest,
       organicTracks: ['Sound', '', '', ''],
-      targetHpOverride: 100,
+      targetHpOverride: 103,
       maxResults: 50,
     });
     expect(mixedOrganicOptions).toContainEqual(expect.objectContaining({
@@ -207,7 +207,7 @@ it('fits organic and regular gags into distinct available Toon slots', async () 
   }
 });
 
-it('prefers the organic variant at equal displayed KO chance and keeps different chances', async () => {
+it('requires the fewest organic gags at equal displayed KO chance and keeps different chances', async () => {
   vi.resetModules();
   const addEventListener = vi.fn<
     (name: 'message', handler: (event: { data: FillToKillRequest }) => void) => void
@@ -235,12 +235,16 @@ it('prefers the organic variant at equal displayed KO chance and keeps different
     );
 
     for (const hideOverkillAdditions of [false, true]) {
-      for (const targetHpOverride of [110, 120]) {
-        const boosted = pieLine(solve({ ...pieRequest, hideOverkillAdditions, targetHpOverride }));
-        expect(boosted).toHaveLength(1);
-        expect(boosted[0].totalDamage).toBe(122);
-        expect(boosted[0].addedGags.filter(({ isOrganic }) => isOrganic)).toHaveLength(1);
-      }
+      const settings = { ...pieRequest, hideOverkillAdditions };
+      const regular = pieLine(solve({ ...settings, targetHpOverride: 110 }));
+      expect(regular).toHaveLength(1);
+      expect(regular[0].totalDamage).toBe(119);
+      expect(regular[0].addedGags.every(({ isOrganic }) => !isOrganic)).toBe(true);
+
+      const boosted = pieLine(solve({ ...settings, targetHpOverride: 120 }));
+      expect(boosted).toHaveLength(1);
+      expect(boosted[0].totalDamage).toBe(122);
+      expect(boosted[0].addedGags.filter(({ isOrganic }) => isOrganic)).toHaveLength(1);
     }
 
     const regular = pieLine(solve({ ...pieRequest, organicTracks: [] }));
@@ -258,8 +262,14 @@ it('prefers the organic variant at equal displayed KO chance and keeps different
       addedGags.some(({ name }) => name === GAGS.Foghorn.name) &&
       addedGags.some(({ name }) => name === GAGS.BirthdayCake.name),
     );
-    expect(accuracyVariants.map(({ accuracy }) => (accuracy * 100).toFixed(1)).sort())
-      .toEqual(['85.5', '92.5']);
+    expect(accuracyVariants.map(({ addedGags, accuracy }) => ({
+      organic: addedGags.some(({ isOrganic }) => isOrganic),
+      chance: (accuracy * 100).toFixed(1),
+    }))).toEqual(expect.arrayContaining([
+      { organic: false, chance: '85.5' },
+      { organic: true, chance: '92.5' },
+    ]));
+    expect(accuracyVariants).toHaveLength(2);
   } finally {
     vi.unstubAllGlobals();
   }

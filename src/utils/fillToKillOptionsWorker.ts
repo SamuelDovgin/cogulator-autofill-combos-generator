@@ -367,9 +367,10 @@ function filterDuplicateOrganicVariants(options: FillToKillOption[]): FillToKill
     const key = `${gags}|${(option.accuracy * 100).toFixed(1)}`;
     const organicCount = option.addedGags.filter(({ isOrganic }) => isOrganic).length;
     const previous = preferred.get(key);
+    // Among legal variants with the same displayed KO chance, require as few organic gags as possible.
     if (
       !previous ||
-      organicCount > previous.organicCount ||
+      organicCount < previous.organicCount ||
       (organicCount === previous.organicCount && option.overkill < previous.option.overkill)
     ) {
       preferred.set(key, { option, organicCount });

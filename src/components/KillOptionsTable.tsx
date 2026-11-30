@@ -23,22 +23,26 @@ const formatAccuracy = (value: number) =>
   Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '0.0%';
 
 function buildComboItems(gags: GagInfo[]) {
-  const counts: Record<string, { gag: GagInfo; count: number }> = {};
+  const items = new Map<string, { gag: GagInfo; organic: number; regular: number }>();
 
-  for (const g of gags) {
-    const key = `${g.track}:${g.level}:${g.name}:${!!g.isOrganic}`;
-    counts[key] = counts[key] ?? { gag: g, count: 0 };
-    counts[key].count += 1;
+  for (const gag of gags) {
+    const key = `${gag.track}:${gag.level}:${gag.name}`;
+    const item = items.get(key) ?? { gag, organic: 0, regular: 0 };
+    if (gag.isOrganic) {
+      item.organic += 1;
+    } else {
+      item.regular += 1;
+      item.gag = gag;
+    }
+    items.set(key, item);
   }
 
-  return Object.values(counts)
-    .sort(
-      (a, b) =>
-        a.gag.track.localeCompare(b.gag.track) ||
-        a.gag.level - b.gag.level ||
-        a.gag.name.localeCompare(b.gag.name),
-    )
-    .map(({ gag, count }) => ({ gag, count }));
+  return [...items.values()].sort(
+    (a, b) =>
+      a.gag.track.localeCompare(b.gag.track) ||
+      a.gag.level - b.gag.level ||
+      a.gag.name.localeCompare(b.gag.name),
+  );
 }
 
 interface Props {
