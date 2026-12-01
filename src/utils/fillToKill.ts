@@ -1,6 +1,7 @@
 import type { GagInfo, GagTrack } from '../types';
 import {
   type BattleRules,
+  type ComboTarget,
   calculateCogHealth,
   calculateComboAccuracy,
   calculateComboOutcome,
@@ -41,6 +42,7 @@ export interface FillToKillRequest {
   targetLevel: number;
   // If true, treat target as already lured at start of the round (no need to Lure/Trap).
   isTargetAlreadyLured?: boolean;
+  existingTrap?: GagInfo;
   // Optional remaining HP override for KO calculations.
   targetHpOverride?: number | null;
   currentGags: GagInfo[];
@@ -521,7 +523,7 @@ function filterEquivalentByValue(
 function sortOptionsByValue(
   options: FillToKillOption[],
   req: FillToKillRequest,
-  target: { initialLured: boolean; targetHpOverride: number | null; rules: BattleRules },
+  target: ComboTarget,
   weights: GagConserveWeights,
   costs: ValueRankingCosts,
 ): FillToKillOption[] {
@@ -575,6 +577,7 @@ function generateAndEvaluate(
   candidates: { gag: GagInfo; eligible: number }[],
   k: number,
   hp: number,
+  target: ComboTarget,
   out: FillToKillOption[],
   seenExactAdded: Set<string>,
   selectedToonMasks: number[],
@@ -582,13 +585,7 @@ function generateAndEvaluate(
 ) {
   const base = req.currentGags;
   const maxToons = req.maxToons;
-  const toggles = (req as any).toggles ?? {};
-  const initialLured = !!(req.isTargetAlreadyLured ?? toggles.isTargetAlreadyLured);
-  const rules: BattleRules = req.rules ?? toggles.rules ?? DEFAULT_BATTLE_RULES;
-  const hpOverrideRaw = (req.targetHpOverride ?? toggles.targetHpOverride ?? null);
-  const hpOverride = (hpOverrideRaw ?? null) !== null && Number.isFinite(Number(hpOverrideRaw))
-    ? Math.max(0, Math.floor(Number(hpOverrideRaw)))
-    : null;
+  const { initialLured, existingTrap, rules } = target;
 
   // Pre-compute base track counts for capacity pruning
   const baseCounts: Partial<Record<GagTrack, number>> = {};
@@ -620,7 +617,7 @@ function generateAndEvaluate(
       const all = [...base, ...added];
       if (all.length > maxToons) return;
 
-      const total = calculateTotalDamage(all, { lured: initialLured }, rules).totalDamage;
+      const total = calculateTotalDamage(all, { lured: initialLured, trapGag: existingTrap }, rules).totalDamage;
       if (total < hp) return;
 
       // De-dupe exact identical gag selection (track+level+name+count)
@@ -632,7 +629,7 @@ function generateAndEvaluate(
         addedGags: [...added],
         totalDamage: total,
         overkill: total - hp,
-        accuracy: calculateComboAccuracy(all, req.targetLevel, { initialLured, targetHpOverride: hpOverride, rules }),
+        accuracy: calculateComboAccuracy(all, req.targetLevel, target),
       });
       return;
     }
@@ -687,6 +684,8 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
     ? Math.max(0, Math.floor(Number(hpOverrideRaw)))
     : null;
   const hp = hpOverride ?? calculateCogHealth(req.targetLevel);
+  const existingTrap = initialLured ? undefined : req.existingTrap;
+  const target = { initialLured, existingTrap, targetHpOverride: hpOverride, rules };
   const remaining = Math.max(0, req.maxToons - req.currentGags.length);
 
   const preferAccuracy =
@@ -712,13 +711,13 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
   const seenExactAdded = new Set<string>();
 
   // Include "already kills" option first (no added gags), so the UI can show it.
-  const currentTotal = calculateTotalDamage(req.currentGags, { lured: initialLured }, rules).totalDamage;
+  const currentTotal = calculateTotalDamage(req.currentGags, { lured: initialLured, trapGag: existingTrap }, rules).totalDamage;
   if (currentTotal >= hp) {
     allOptions.push({
       addedGags: [],
       totalDamage: currentTotal,
       overkill: currentTotal - hp,
-      accuracy: calculateComboAccuracy(req.currentGags, req.targetLevel, { initialLured, targetHpOverride: hpOverride, rules }),
+      accuracy: calculateComboAccuracy(req.currentGags, req.targetLevel, target),
     });
     seenExactAdded.add(formatExactKey([]));
   }
@@ -729,6 +728,7 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
       candidates,
       k,
       hp,
+      target,
       allOptions,
       seenExactAdded,
       selectedToonMasks,
@@ -770,7 +770,7 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
       ? sortOptionsByValue(
         optionsToSort,
         req,
-        { initialLured, targetHpOverride: hpOverride, rules },
+        target,
         gagWeights,
         valueCosts,
       )

@@ -16,7 +16,7 @@ import AccuracyPopover from './components/AccuracyPopover';
 import { Footer } from './components/Footer';
 
 import { GagTracks } from './data/gagTracksInfo';
-import { type BattleRules, calculateComboAccuracy, calculateCogHealth, calculateMaxCogLevel, calculateTotalDamage, DEFAULT_BATTLE_RULES, explainComboAccuracy, getGagDmg } from './utils/calculatorUtils';
+import { type BattleRules, calculateComboAccuracy, calculateCogHealth, calculateMaxCogLevel, calculateTotalDamage, DEFAULT_BATTLE_RULES, explainComboAccuracy, getActiveTrap, getGagDmg } from './utils/calculatorUtils';
 import { getUniqueId } from './utils/uniqueUtils';
 
 import type { GagInfo, GagInstance, GagTrack as GagTrackName } from './types';
@@ -35,6 +35,11 @@ import hoverSfxFile from '../assets/sounds/GUI_rollover.mp3';
 
 const HIDE_TOONUP = true;
 const QuickPlanner = lazy(() => import('./battle/QuickPlanner'));
+const priorTrapOptions = (GagTracks.find(({ name }) => name === 'Trap')?.gags ?? [])
+  .flatMap((gag) => [
+    { value: gag.name, label: gag.name, gag },
+    { value: `Organic ${gag.name}`, label: `Organic ${gag.name}`, gag: { ...gag, isOrganic: true } },
+  ]);
 
 
 type ExportedGag = Pick<GagInfo, 'track' | 'level' | 'name' | 'isOrganic'>;
@@ -63,6 +68,7 @@ type FullSettingsV1 = {
     showKillHints: boolean;
     greyOutExcludedLevels: boolean;
     isTargetAlreadyLured: boolean;
+    priorTrap?: string;
     targetHpOverride: number | null;
     targetCurrentDamage: number | null;
     targetLevel: number | null;
@@ -143,6 +149,7 @@ function ComboCalculator() {
   const [showKillHints, setShowKillHints] = useState(true);
   const [greyOutExcludedLevels, setGreyOutExcludedLevels] = useState(true);
   const [isTargetAlreadyLured, setIsTargetAlreadyLured] = useState(false);
+  const [priorTrap, setPriorTrap] = useState('');
   const [lureTracksMultiplierEnabled, setLureTracksMultiplierEnabled] = useCalculatorSetting('lureTracksMultiplierEnabled');
   const [lureTracksMultiplier, setLureTracksMultiplier] = useCalculatorSetting('lureTracksMultiplier');
   const [targetHpText, setTargetHpText] = useState('');
@@ -191,6 +198,7 @@ function ComboCalculator() {
   // If the target is already lured, we treat this round as a pure attack round: no Lure/Trap gags.
   useEffect(() => {
     if (!isTargetAlreadyLured) return;
+    setPriorTrap('');
     setSelectedGags((prev) => prev.filter((g) => g.track !== 'Lure' && g.track !== 'Trap'));
     setPreviewGag((prev) => (prev && (prev.track === 'Lure' || prev.track === 'Trap') ? null : prev));
   }, [isTargetAlreadyLured]);
@@ -256,34 +264,35 @@ function ComboCalculator() {
     },
     [activeToonRestrictions, organicRoster, selectedToonMasks],
   );
-  const { totalDamage, baseDamage, groupBonus, lureBonus } = useMemo(() => {
-    return calculateTotalDamage(calcSelectedGags, { lured: isTargetAlreadyLured }, battleRules);
-  }, [calcSelectedGags, isTargetAlreadyLured, battleRules]);
-  const selectedTraps = calcSelectedGags.filter(({ track }) => track === 'Trap');
-  // Under the New rules two Traps on one Cog cancel; Classic counts the first.
-  const trapsCancel = battleRules === 'updated' && selectedTraps.length > 1;
-  const pendingTrap = trapsCancel || calcSelectedGags.some(({ track }) => track === 'Lure')
+  const existingTrap = isTargetAlreadyLured
     ? undefined
-    : selectedTraps[0];
+    : priorTrapOptions.find(({ value }) => value === priorTrap)?.gag;
+  const cogStatus = useMemo(() => ({ lured: isTargetAlreadyLured, trapGag: existingTrap }), [isTargetAlreadyLured, existingTrap]);
+  const comboTarget = useMemo(() => ({
+    initialLured: isTargetAlreadyLured,
+    existingTrap,
+    targetHpOverride: effectiveTargetHpOverride,
+    rules: battleRules,
+  }), [isTargetAlreadyLured, existingTrap, effectiveTargetHpOverride, battleRules]);
+  const { totalDamage, baseDamage, groupBonus, lureBonus } = useMemo(
+    () => calculateTotalDamage(calcSelectedGags, cogStatus, battleRules),
+    [calcSelectedGags, cogStatus, battleRules],
+  );
+  const selectedTraps = calcSelectedGags.filter(({ track }) => track === 'Trap');
+  const activeTrap = getActiveTrap(selectedTraps, battleRules, existingTrap);
+  const trapsCancel = !activeTrap && selectedTraps.length + Number(!!existingTrap) > 1;
+  const pendingTrap = calcSelectedGags.some(({ track }) => track === 'Lure')
+    ? undefined
+    : activeTrap;
 
   const selectionAccuracy = useMemo(
-    () =>
-      calculateComboAccuracy(calcSelectedGags, effectiveTargetLevel, {
-        initialLured: isTargetAlreadyLured,
-        targetHpOverride: effectiveTargetHpOverride,
-        rules: battleRules,
-      }),
-    [calcSelectedGags, effectiveTargetLevel, isTargetAlreadyLured, effectiveTargetHpOverride, battleRules],
+    () => calculateComboAccuracy(calcSelectedGags, effectiveTargetLevel, comboTarget),
+    [calcSelectedGags, effectiveTargetLevel, comboTarget],
   );
 
   const accuracyExplanation = useMemo(
-    () =>
-      explainComboAccuracy(calcSelectedGags, effectiveTargetLevel, {
-        initialLured: isTargetAlreadyLured,
-        targetHpOverride: effectiveTargetHpOverride,
-        rules: battleRules,
-      }),
-    [calcSelectedGags, effectiveTargetLevel, isTargetAlreadyLured, effectiveTargetHpOverride, battleRules],
+    () => explainComboAccuracy(calcSelectedGags, effectiveTargetLevel, comboTarget),
+    [calcSelectedGags, effectiveTargetLevel, comboTarget],
   );
 
   const damageExplanation = useMemo(() => {
@@ -299,8 +308,8 @@ function ComboCalculator() {
   }, [displaySelectedGags, baseDamage, groupBonus, lureBonus, totalDamage]);
 
   const maxCogLevel = useMemo(
-    () => calculateMaxCogLevel(calcSelectedGags, {}, battleRules),
-    [calcSelectedGags, battleRules],
+    () => calculateMaxCogLevel(calcSelectedGags, cogStatus, battleRules),
+    [calcSelectedGags, cogStatus, battleRules],
   );
 
   const maxCogExplanation = useMemo(() => {
@@ -386,6 +395,7 @@ function ComboCalculator() {
         showKillHints,
         greyOutExcludedLevels,
         isTargetAlreadyLured,
+        ...(priorTrap ? { priorTrap } : {}),
         targetHpOverride,
         targetCurrentDamage,
         targetLevel,
@@ -422,6 +432,7 @@ function ComboCalculator() {
     showKillHints,
     greyOutExcludedLevels,
     isTargetAlreadyLured,
+    priorTrap,
     targetHpOverride,
     targetCurrentDamage,
     targetLevel,
@@ -575,6 +586,7 @@ function ComboCalculator() {
       if (typeof (s as any).greyOutExcludedLevels === 'boolean') setGreyOutExcludedLevels((s as any).greyOutExcludedLevels);
 
       if (typeof (s as any).isTargetAlreadyLured === 'boolean') setIsTargetAlreadyLured((s as any).isTargetAlreadyLured);
+      setPriorTrap(!s.isTargetAlreadyLured && priorTrapOptions.some(({ value }) => value === s.priorTrap) ? s.priorTrap ?? '' : '');
       if ((s as any).targetHpOverride === null || Number.isFinite(Number((s as any).targetHpOverride))) {
         const v = (s as any).targetHpOverride;
         setTargetHpText(v == null ? '' : String(Math.max(0, Math.floor(Number(v)))));
@@ -701,6 +713,7 @@ function ComboCalculator() {
       currentGags: calcSelectedGags.slice(0, maxToons),
       maxToons,
       isTargetAlreadyLured,
+      existingTrap,
       targetHpOverride: effectiveTargetHpOverride,
       lureTrackMultiplier: lureTracksMultiplierEnabled ? lureTracksMultiplier : 1,
       excludeLevels,
@@ -743,6 +756,7 @@ function ComboCalculator() {
     maxGenerated,
     maxDisplayed,
     isTargetAlreadyLured,
+    existingTrap,
     effectiveTargetHpOverride,
     computeFillToKillOptions,
   ]);
@@ -798,7 +812,7 @@ function ComboCalculator() {
 
     const hp = effectiveTargetHpOverride ?? calculateCogHealth(effectiveTargetLevel);
 
-    const baseAllHitDamage = calculateTotalDamage(calcSelectedGags, { lured: isTargetAlreadyLured }, battleRules).totalDamage;
+    const baseAllHitDamage = calculateTotalDamage(calcSelectedGags, cogStatus, battleRules).totalDamage;
     const alreadyKills = baseAllHitDamage >= hp;
 
     const keyOf = (g: Pick<GagInfo, 'track' | 'level' | 'name'>) => `${g.track}:${g.level}:${g.name}`;
@@ -816,10 +830,10 @@ function ComboCalculator() {
           if (organicEnabled && !canAddToRoster([candidate])) continue;
           const next = [...calcSelectedGags, candidate];
 
-          const dmg = calculateTotalDamage(next, { lured: isTargetAlreadyLured }, battleRules).totalDamage;
+          const dmg = calculateTotalDamage(next, cogStatus, battleRules).totalDamage;
           if (!alreadyKills && dmg < hp) continue;
 
-          const p = calculateComboAccuracy(next, effectiveTargetLevel, { initialLured: isTargetAlreadyLured, targetHpOverride: effectiveTargetHpOverride, rules: battleRules });
+          const p = calculateComboAccuracy(next, effectiveTargetLevel, comboTarget);
           scored.push({ key: `${keyOf(gag)}${isOrganic ? ':organic' : ''}`, p });
         }
       }
@@ -837,7 +851,7 @@ function ComboCalculator() {
       out[s.key] = Math.max(0, Math.min(1, t));
     }
     return out;
-  }, [showKillHints, effectiveTargetLevel, calcSelectedGags, maxToons, enabledTracks, isTargetAlreadyLured, effectiveTargetHpOverride, organicEnabled, canAddToRoster, battleRules]);
+  }, [showKillHints, effectiveTargetLevel, calcSelectedGags, maxToons, enabledTracks, cogStatus, comboTarget, effectiveTargetHpOverride, organicEnabled, canAddToRoster, battleRules]);
 
 
 
@@ -868,6 +882,7 @@ function ComboCalculator() {
                   onLevelHover={handleCogLevelHover}
                   activeLevel={effectiveTargetLevel}
                   isTargetAlreadyLured={isTargetAlreadyLured}
+                  existingTrap={existingTrap}
                   battleRules={battleRules}
                 />
 
@@ -923,11 +938,12 @@ function ComboCalculator() {
                         <button
                           type="button"
                           className="rounded-md border border-slate-700 bg-slate-800/40 px-2 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-800/70"
-                          title="Clear Remaining HP, Current DMG, and Already Lured status"
+                          title="Clear Remaining HP, Current DMG, and target status"
                           onClick={() => {
                             setTargetHpText('');
                             setCurrentDmgText('');
                             setIsTargetAlreadyLured(false);
+                            setPriorTrap('');
                           }}
                         >
                           Clear
@@ -974,7 +990,7 @@ function ComboCalculator() {
                       Target State
                     </div>
                     <div className="text-sm text-slate-200">
-                      Set whether the target is already lured before choosing this turn&apos;s gags.
+                      Set the Cog&apos;s status at the start of the turn.
                     </div>
                   </div>
                   <button
@@ -990,12 +1006,26 @@ function ComboCalculator() {
                   >
                     {isTargetAlreadyLured ? '🧲 Already lured' : '🧲 Not lured'}
                   </button>
+                  <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-200">
+                    Trap from prior turn
+                    <select
+                      className="max-w-full rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-slate-100 disabled:opacity-50"
+                      value={priorTrap}
+                      disabled={isTargetAlreadyLured}
+                      onChange={(event) => setPriorTrap(event.target.value)}
+                    >
+                      <option value="">None</option>
+                      {priorTrapOptions.map(({ value, label }) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
 
                 <CalculationDisplay
                   selectedGags={displaySelectedGags}
                   isTargetAlreadyLured={isTargetAlreadyLured}
-                  battleRules={battleRules}
+                  activeTrap={activeTrap}
                   onAlreadyLuredChange={setIsTargetAlreadyLured}
                   onSelectionChanged={handleSelectionChanged}
                   totalDamage={totalDamage}
@@ -1094,6 +1124,7 @@ function ComboCalculator() {
                 <KillOptionsTable
                   targetLevel={effectiveTargetLevel}
                   isTargetAlreadyLured={isTargetAlreadyLured}
+                  existingTrap={existingTrap}
                   targetHpOverride={effectiveTargetHpOverride}
                   currentGags={calcSelectedGags}
                   options={isFillLoading ? [] : fillOptions}

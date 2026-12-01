@@ -266,6 +266,7 @@ export const battleRuleTopics: Topic[] = [
         title: 'Trap placement, stack bonus, and activation',
         text: [
           'An eligible Trap sets automatically and can carry into another round in the planner. It needs a successful Lure to deal damage. A missed Lure leaves a placed Trap waiting. An already-lured Cog cannot take a Trap.',
+          'In the Combo Calculator, set Trap from prior turn under Target State. It uses zero Toon slots, so four Toons can play Lure and three other gags.',
           'One trapped target gives Lure +10 points. In the planner, group Lure adds another +5 per additional trapped Cog included in the group. When a Trap springs, it deals damage and adds +50 stun for later tracks. The target stays awake and extra Lures that turn cannot lure it again.',
         ],
         sources: ['gagRebalance', 'trapStun', 'trap', 'lureFixes'],
@@ -274,7 +275,7 @@ export const battleRuleTopics: Topic[] = [
         title: 'Two Traps on one Cog and Railroad',
         text: [
           'Classic keeps the first Trap. New cancels conflicting placements, so the Cog can be lured normally. The calculator treats all selected Traps as aimed at one Cog.',
-          'In live play, a lone Railroad on a later turn can replace previously placed Traps. The planner misses that exception. With an earlier TNT on the Cog, Classic keeps the TNT and New clears both Traps.',
+          'In live play, a lone Railroad on a later turn can replace previously placed Traps. The Combo Calculator models this under New rules. The multi-Cog planner still applies its regular Trap conflict rules.',
         ],
         sources: ['trap', 'fieldOffices'],
       },

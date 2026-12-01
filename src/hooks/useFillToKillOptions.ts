@@ -16,6 +16,7 @@ export { defaultEnabledTracks, type ExcludeLevels } from '../settings/calculator
 type ComputeArgs = {
   targetLevel: number;
   isTargetAlreadyLured?: boolean;
+  existingTrap?: GagInfo;
   targetHpOverride?: number | null;
   currentGags: GagInfo[];
   maxToons: 1 | 2 | 3 | 4;
@@ -118,6 +119,7 @@ export function useFillToKillOptions() {
     ({
       targetLevel,
       isTargetAlreadyLured,
+      existingTrap,
       targetHpOverride,
       lureTrackMultiplier,
       currentGags,
@@ -143,6 +145,7 @@ export function useFillToKillOptions() {
       const request: Omit<FillToKillRequest, 'requestId' | 'availableGags'> = {
         targetLevel,
         isTargetAlreadyLured,
+        existingTrap,
         targetHpOverride,
         excludeLevels,
         currentGags,

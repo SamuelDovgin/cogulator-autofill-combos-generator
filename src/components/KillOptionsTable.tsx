@@ -48,6 +48,7 @@ function buildComboItems(gags: GagInfo[]) {
 interface Props {
   targetLevel: number;
   isTargetAlreadyLured: boolean;
+  existingTrap?: GagInfo;
   targetHpOverride?: number | null;
   currentGags: GagInstance[];
   options?: FillToKillOption[];
@@ -87,6 +88,7 @@ interface Props {
 export function KillOptionsTable({
   targetLevel,
   isTargetAlreadyLured,
+  existingTrap,
   targetHpOverride,
   currentGags,
   options = [],
@@ -134,18 +136,19 @@ export function KillOptionsTable({
   );
 
   const currentTotal = useMemo(
-    () => calculateTotalDamage(currentGags, { lured: isTargetAlreadyLured }, battleRules).totalDamage,
-    [currentGags, isTargetAlreadyLured, battleRules],
+    () => calculateTotalDamage(currentGags, { lured: isTargetAlreadyLured, trapGag: existingTrap }, battleRules).totalDamage,
+    [currentGags, isTargetAlreadyLured, existingTrap, battleRules],
   );
 
   const currentAccuracy = useMemo(
     () =>
       calculateComboAccuracy(currentGags, targetLevel, {
         initialLured: isTargetAlreadyLured,
+        existingTrap,
         targetHpOverride,
         rules: battleRules,
       }),
-    [currentGags, targetLevel, isTargetAlreadyLured, targetHpOverride, battleRules],
+    [currentGags, targetLevel, isTargetAlreadyLured, existingTrap, targetHpOverride, battleRules],
   );
 
   const rowTooltips = useMemo(() => {
@@ -159,6 +162,7 @@ export function KillOptionsTable({
     return combinedGagsByOption.map((allGags, idx) => {
       const accTip = explainComboAccuracy(allGags, targetLevel, {
         initialLured: isTargetAlreadyLured,
+        existingTrap,
         targetHpOverride,
         rules: battleRules,
       });
@@ -206,6 +210,7 @@ export function KillOptionsTable({
     sortMode,
     sortWeights,
     isTargetAlreadyLured,
+    existingTrap,
     targetHpOverride,
     valueCosts,
     hp,

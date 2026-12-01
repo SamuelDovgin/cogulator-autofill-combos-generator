@@ -12,6 +12,7 @@ export function CogDamageTable({
   onLevelHover,
   activeLevel,
   isTargetAlreadyLured = false,
+  existingTrap,
   battleRules,
 }: {
   selectedGags: GagInfo[];
@@ -20,6 +21,7 @@ export function CogDamageTable({
   onLevelHover?: (level: number | undefined) => void;
   activeLevel?: number | null;
   isTargetAlreadyLured?: boolean;
+  existingTrap?: GagInfo;
   battleRules?: BattleRules;
 }) {
   const hypotheticalGags = useMemo(
@@ -34,7 +36,7 @@ export function CogDamageTable({
           damage={
             calculateTotalDamage(
               selectedGags,
-              { level: i + 1, lured: isTargetAlreadyLured },
+              { level: i + 1, lured: isTargetAlreadyLured, trapGag: existingTrap },
               battleRules,
             ).totalDamage
           }
@@ -42,7 +44,7 @@ export function CogDamageTable({
             hypotheticalGags &&
             calculateTotalDamage(
               hypotheticalGags,
-              { level: i + 1, lured: isTargetAlreadyLured },
+              { level: i + 1, lured: isTargetAlreadyLured, trapGag: existingTrap },
               battleRules,
             ).totalDamage
           }

@@ -971,3 +971,201 @@
 .quick-defense-rounds > li > strong {
   font-size: 14px;
 }
+
+/* Plan board: a lineup grouped by target, with group gags on top and a column per Cog. */
+.plan-board {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.plan-lane {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid #3c354e;
+  border-radius: 6px;
+  background: #211c32;
+}
+.plan-lane-label {
+  min-width: 62px;
+  color: var(--battle-lavender);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.plan-cogs {
+  display: grid;
+  gap: 6px;
+}
+.plan-cog {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #3c354e;
+  border-radius: 6px;
+  background: #211c32;
+}
+.plan-cog-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--battle-muted);
+  font-size: 10px;
+}
+.plan-cog-head strong {
+  color: var(--battle-text);
+  font-size: 12px;
+}
+.plan-chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+  min-height: 30px;
+}
+.plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px 2px 2px;
+  border-radius: 5px;
+  background: var(--battle-inset);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.plan-chip img,
+.plan-chip-symbol {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.plan-chip-symbol {
+  display: grid;
+  place-items: center;
+  color: var(--battle-orange);
+  font-size: 18px;
+}
+.plan-chip-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.plan-chip-toon {
+  color: var(--battle-muted);
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.plan-empty {
+  align-self: center;
+  color: var(--battle-muted);
+  font-size: 11px;
+}
+.plan-outcome {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--battle-inset);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.plan-outcome[data-tone="ko"] {
+  color: #9ef0b4;
+}
+.plan-outcome[data-tone="held"] {
+  color: var(--battle-lavender);
+}
+.plan-outcome[data-tone="hit"] {
+  color: var(--battle-orange);
+}
+.plan-outcome[data-tone="open"] {
+  color: #ff9f9f;
+}
+.plan-holds {
+  color: var(--battle-muted);
+  font-size: 11px;
+}
+@media (max-width: 520px) {
+  .plan-cogs {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Other options: each lineup on one line, expanding to its full board. */
+.quick-options {
+  border-top: 1px solid var(--battle-line);
+  margin-top: 11px;
+  padding-top: 10px;
+}
+.quick-options h4 {
+  color: var(--battle-lavender);
+  font-size: 13px;
+  font-weight: 700;
+}
+.quick-option {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--battle-line);
+  border-radius: 7px;
+}
+.quick-option[open] {
+  border-color: #5c4f78;
+}
+.quick-option summary {
+  display: grid;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+.quick-option summary::-webkit-details-marker {
+  display: none;
+}
+.quick-option-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--battle-muted);
+  font-size: 11px;
+}
+.quick-option-tag {
+  color: var(--battle-orange);
+  font-weight: 700;
+}
+.plan-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.plan-line-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.plan-line-label {
+  margin-right: 2px;
+  color: var(--battle-lavender);
+  font-size: 10px;
+  font-weight: 700;
+}
+.plan-line .plan-chip {
+  padding: 1px 4px 1px 1px;
+}
+.plan-line .plan-chip img,
+.plan-line .plan-chip-symbol {
+  flex-basis: 22px;
+  width: 22px;
+  height: 22px;
+}
+.plan-line-holds {
+  color: var(--battle-muted);
+  font-size: 10px;
+}

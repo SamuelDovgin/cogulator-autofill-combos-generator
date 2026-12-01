@@ -188,7 +188,21 @@ export function calculatorLineups(
           everyone,
           cog,
         );
-        if (actions) add(actions);
+        if (!actions) continue;
+        add(actions);
+        // The group Lure holds every other Cog too, so spare Toons can knock one
+        // out with lure-bonus Throw or Squirt, like two Whole Fruit Pies on a Lv. 7.
+        const spare = everyone.filter(
+          (toon) => !actions.some((action) => action.toon === toon),
+        );
+        if (!spare.length) continue;
+        for (const other of living) {
+          if (other === cog) continue;
+          const [next] = killLines(other, [], spare, true);
+          const extra =
+            next && assignToons(state, next.addedGags, spare, other);
+          if (extra) add([...actions, ...extra]);
+        }
       }
     }
   }

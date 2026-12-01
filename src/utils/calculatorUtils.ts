@@ -145,13 +145,17 @@ function buildTrackExpMap(gags: GagInfo[]) {
   return expByTrack;
 }
 
-// Classic rules: only one Trap can be active on a target; extra Trap gags are redundant.
-// Updated rules: two Traps on one Cog cancel each other (https://toontownrewritten.wiki/Trap),
-// so only a lone Trap is set. With none set, Lure lures the Cog as usual.
-function activeTraps(traps: GagInfo[] | undefined, rules: BattleRules): GagInfo[] {
-  if (!traps) return [];
-  if (rules === 'classic') return traps.slice(0, 1);
-  return traps.length === 1 ? traps : [];
+export function getActiveTrap(
+  traps: GagInfo[] = [],
+  rules: BattleRules = DEFAULT_BATTLE_RULES,
+  existingTrap?: GagInfo,
+): GagInfo | undefined {
+  if (rules === 'classic') return existingTrap ?? traps[0];
+  if (traps.length === 0) return existingTrap;
+  if (traps.length > 1) return undefined;
+  // A lone Railroad can replace a Trap from a previous round.
+  if (!existingTrap || traps[0].affectsNum === 'All') return traps[0];
+  return undefined;
 }
 
 function clampStunBonus(stunBonus: number) {
@@ -168,8 +172,9 @@ function applyAccuracyCaps(
   return finalHitChance(atkAcc, opts?.rules);
 }
 
-type ComboTarget = {
+export type ComboTarget = {
   initialLured?: boolean;
+  existingTrap?: GagInfo;
   targetHpOverride?: number | null;
   rules?: BattleRules;
 };
@@ -232,7 +237,7 @@ function forEachComboOutcome(
   const initialLured = !!options?.initialLured;
   const rules = options?.rules ?? DEFAULT_BATTLE_RULES;
 
-  const trapGags = activeTraps(trackUsage.get('Trap'), rules);
+  const trap = initialLured ? undefined : getActiveTrap(trackUsage.get('Trap'), rules, options?.existingTrap);
   const lureGags = trackUsage.get('Lure') ?? [];
   const orderedTracks = TRACK_ORDER.filter(
     (track) =>
@@ -272,7 +277,7 @@ function forEachComboOutcome(
       } else {
         hitProb = calculateLureHitChance(
           lureGags,
-          trapGags.length,
+          Number(!!trap),
           level,
           trackExpByTrack.get('Lure') ?? 0,
           state.stunBonus,
@@ -284,11 +289,11 @@ function forEachComboOutcome(
           // Already lured => ignore trap interaction and keep lure active until first damage track.
           onHitState.luredActive = true;
           onHitGags = [...hitGags, ...lureGags];
-        } else if (trapGags.length > 0) {
+        } else if (trap) {
           // Trap activation grants +50% stun bonus (v4.0.5)
           onHitState.stunBonus = clampStunBonus(onHitState.stunBonus + 50);
           onHitState.luredActive = false;
-          onHitGags = [...hitGags, ...lureGags, ...trapGags];
+          onHitGags = [...hitGags, ...lureGags, trap];
         } else {
           onHitState.luredActive = true;
           onHitGags = [...hitGags, ...lureGags];
@@ -375,7 +380,8 @@ export function explainComboAccuracy(
   }
 
   const placedTraps = trackUsage.get('Trap') ?? [];
-  const trapGags = activeTraps(placedTraps, rules);
+  const existingTrap = initialLured ? undefined : options?.existingTrap;
+  const trap = initialLured ? undefined : getActiveTrap(placedTraps, rules, existingTrap);
   const lureGags = trackUsage.get('Lure') ?? [];
 
   const trackExpByTrack = buildTrackExpMap(gags);
@@ -399,8 +405,10 @@ export function explainComboAccuracy(
   for (const gag of gags.filter(({ isOrganic }) => isOrganic)) {
     lines.push(`- ${describeOrganicGag(gag)}`);
   }
-  if (trapGags.length) lines.push('- Trap triggers only if Lure hits (Trap itself is not an accuracy roll).');
-  if (rules === 'updated' && placedTraps.length > 1) {
+  if (existingTrap) lines.push(`- ${existingTrap.isOrganic ? 'Organic ' : ''}${existingTrap.name} was placed last turn and uses no Toon slot this turn.`);
+  if (trap) lines.push('- Trap triggers only if Lure hits (Trap itself is not an accuracy roll).');
+  if (existingTrap && trap && trap !== existingTrap) lines.push('- Railroad replaces the existing Trap.');
+  if (!initialLured && !trap && placedTraps.length + Number(!!existingTrap) > 1) {
     lines.push('- Two Traps on one Cog cancel each other: no Trap damage, and Lure lures the Cog.');
   }
   if ((options?.targetHpOverride ?? null) !== null) lines.push('- KO check uses Remaining HP override.');
@@ -418,7 +426,7 @@ export function explainComboAccuracy(
 
       const baseAcc = lureGags.reduce((acc, gag) => Math.max(acc, getGagAccuracy(gag)), 0);
       // Trap bonus: +10% base, +5% per extra trap (v4.0.5)
-      const trapBonus = trapGags.length > 0 ? 10 + Math.max(0, trapGags.length - 1) * 5 : 0;
+      const trapBonus = trap ? 10 : 0;
       const lureComboBonus = calculateLureComboBonus(lureGags, rules);
       const exp = trackExpByTrack.get('Lure') ?? 0;
       const atkAcc = applyAccuracyCaps(
@@ -489,12 +497,12 @@ export function explainComboAccuracy(
         if (state.luredActive) {
           onHitState.luredActive = true;
           onHitGags = [...hitGags, ...lureGags];
-        } else if (trapGags.length > 0) {
+        } else if (trap) {
           // Lure hits + there is a trap => apply trap (as "hit") and stop lure for the round
           // Trap activation grants +50% stun bonus (v4.0.5)
           onHitState.stunBonus = clampStunBonus(onHitState.stunBonus + 50);
           onHitState.luredActive = false;
-          onHitGags = [...hitGags, ...lureGags, ...trapGags];
+          onHitGags = [...hitGags, ...lureGags, trap];
         } else {
           onHitState.luredActive = true;
           onHitGags = [...hitGags, ...lureGags];
@@ -615,22 +623,7 @@ function getTrackGagDamage(
   track: GagTrackMetadata,
   gag: GagInfo,
   cogStatus: CogStatus,
-  rules: BattleRules,
 ): [number, CogStatus] {
-  // If the current gag is a trap, save it for lure later.
-  // If the target is already lured at the start of the round, Trap can't be placed/triggered here
-  // (and in our UI we generally avoid recommending Trap when "Already lured" is enabled).
-  if (track.name === 'Trap') {
-    if (cogStatus.lured) return [0, cogStatus];
-    // Classic rules: set the cog status to trapped using the first trap gag, ignoring the rest
-    if (rules === 'classic') return [0, { ...cogStatus, trapGag: cogStatus.trapGag ?? gag }];
-    // Updated rules: two Traps on one Cog cancel each other, so neither is set.
-    if (cogStatus.trapGag || cogStatus.trapConflict) {
-      return [0, { ...cogStatus, trapGag: undefined, trapConflict: true }];
-    }
-    return [0, { ...cogStatus, trapGag: gag }];
-  }
-
   // Drop does no damage when the cog is lured
   if (track.name === 'Drop' && cogStatus.lured) {
     return [0, cogStatus];
@@ -670,7 +663,10 @@ export function calculateTotalDamage(
   let groupBonus = 0;
   let lureBonus = 0;
 
-  let cogStatus: CogStatus = { ...initialCogStatus };
+  let cogStatus: CogStatus = {
+    ...initialCogStatus,
+    trapGag: initialCogStatus.lured ? undefined : initialCogStatus.trapGag,
+  };
 
   // Get a list of the gag tracks that are used and sort them by track order
   const gagTracks = [...new Set(gags.map((gag) => gag.track))].sort(
@@ -681,6 +677,15 @@ export function calculateTotalDamage(
   for (const gagTrack of gagTracks) {
     // Get the gags of the current track
     const trackGags = gags.filter((gag) => gag.track === gagTrack);
+
+    if (gagTrack === 'Trap') {
+      if (!cogStatus.lured) {
+        cogStatus.trapGag = rules === 'updated' && cogStatus.trapConflict
+          ? undefined
+          : getActiveTrap(trackGags, rules, cogStatus.trapGag);
+      }
+      continue;
+    }
 
     // Get the relevant track info
     const gagTrackInfo = gagTrackMetadata.find((track) => track.name === gagTrack);
@@ -693,7 +698,6 @@ export function calculateTotalDamage(
         gagTrackInfo,
         gag,
         cogStatus,
-        rules,
       );
       trackBaseDamage += gagDamage;
       cogStatus = newCogStatus;

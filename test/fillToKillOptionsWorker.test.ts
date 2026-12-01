@@ -8,6 +8,28 @@ import type {
   FillToKillOption,
   FillToKillRequest,
 } from '../src/utils/fillToKillOptionsWorker';
+import { solveFillToKill } from '../src/utils/fillToKill';
+
+it('leaves three slots for finishers when Lure triggers a prior-turn Trap', () => {
+  const request = {
+    targetLevel: 16,
+    currentGags: [GAGS.TenDollarBill],
+    availableGags: [GAGS.WholeCreamPie],
+    maxToons: 4,
+    existingTrap: GAGS.TNT,
+    rules: 'updated',
+    sortMode: 'value',
+  } satisfies FillToKillRequest;
+
+  const [option] = solveFillToKill(request);
+  expect(option.addedGags).toEqual(Array(3).fill(GAGS.WholeCreamPie));
+  expect(option.totalDamage).toBe(324);
+  expect(option.accuracy).toBeCloseTo(0.816);
+  expect(option.valueScore?.expectedDamage).toBeCloseTo(
+    0.85 * (0.96 * 320 + 0.04 * 180) + 0.15 * 0.7 * 144,
+  );
+  expect(solveFillToKill({ ...request, existingTrap: undefined })).toEqual([]);
+});
 
 it('conserves Operas while keeping useful two-Opera finishers in the results', async () => {
   const addEventListener = vi.fn<

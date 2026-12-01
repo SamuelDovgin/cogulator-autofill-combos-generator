@@ -53,7 +53,12 @@ export interface QuickPlans {
   recommended: QuickPlan;
   conserve?: QuickPlan;
   reliable?: QuickPlan;
+  /** The next best lineups under the same strategy, one per distinct outcome (see optionKey). */
+  alternatives?: QuickPlan[];
 }
+
+/** How many extra lineups the planner offers beside its main picks. */
+export const MORE_OPTIONS = 5;
 
 /**
  * Rough attack strength by Cog level. It grows faster than level so a
@@ -432,17 +437,72 @@ export function solveQuickBattle(
   // Excluded Lv. 6 gags are a fallback only when nothing allowed reaches the clear target.
   const fallback = clear(recommended) < reliableClear ? escalated : [];
   const safer = [...plans, ...fallback].sort(reliable)[0];
+  const conservePick =
+    economical && spend(economical) < spend(recommended)
+      ? economical
+      : undefined;
+  const reliablePick =
+    clear(safer) > clear(recommended) + 0.0001 ||
+    (clear(safer) === clear(recommended) &&
+      safer.expectedThreats < recommended.expectedThreats - 0.001)
+      ? safer
+      : undefined;
+
+  // The next best lineups, one per distinct outcome, so no option just pads another.
+  const offered = new Set(
+    [recommended, conservePick, reliablePick].flatMap((plan) =>
+      plan ? [optionKey(plan)] : [],
+    ),
+  );
+  const alternatives: QuickPlan[] = [];
+  for (const plan of [...plans].sort(primary)) {
+    if (alternatives.length >= MORE_OPTIONS) break;
+    if (plan.round.actions.every((action) => action.kind === 'pass')) continue;
+    const key = optionKey(plan);
+    if (offered.has(key)) continue;
+    offered.add(key);
+    alternatives.push(plan);
+  }
+
   return {
     recommended,
-    conserve:
-      economical && spend(economical) < spend(recommended)
-        ? economical
-        : undefined,
-    reliable:
-      clear(safer) > clear(recommended) + 0.0001 ||
-      (clear(safer) === clear(recommended) &&
-        safer.expectedThreats < recommended.expectedThreats - 0.001)
-        ? safer
-        : undefined,
+    conserve: conservePick,
+    reliable: reliablePick,
+    alternatives,
   };
+}
+
+/**
+ * What a lineup does: how it leaves each Cog (knocked out, held, hurt or free to
+ * attack) and how many Lv. 6 and 7 gags it spends. Lineups with the same key are
+ * the same option, whichever gags, Toons or look-alike Cogs they use.
+ */
+export function optionKey(plan: QuickPlan) {
+  const { before, after } = plan.round;
+  const outcomes = new Map<string, string[]>();
+  before.cogs
+    .filter(({ hp }) => hp > 0)
+    .forEach((cog, index) => {
+      const end = after.cogs.find(({ id }) => id === cog.id);
+      const outcome =
+        (plan.koChances[index] ?? 0) >= 0.5
+          ? 'K'
+          : end?.remote
+            ? 'R'
+            : end && end.lure > 0
+              ? 'L'
+              : (plan.expectedDamage[index] ?? 0) >= 1
+                ? 'D'
+                : 'F';
+      const looks = `${cog.level}/${cog.hp}/${cog.lure}/${cog.trap ?? ''}/${cog.remote?.kind ?? ''}`;
+      outcomes.set(looks, [...(outcomes.get(looks) ?? []), outcome]);
+    });
+  const cogs = [...outcomes.entries()]
+    .map(([looks, list]) => `${looks}:${list.sort().join('')}`)
+    .sort()
+    .join(',');
+  const boss = before.boiler?.hp
+    ? `|boss ${Math.round(plan.expectedBossDamage / 50)}`
+    : '';
+  return `${cogs}|${plan.level6}|${plan.level7}${boss}`;
 }

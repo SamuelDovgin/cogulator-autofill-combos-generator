@@ -75,6 +75,33 @@ describe('battle rules', () => {
     expect(calculateTotalDamage(gags).totalDamage).toBe(220);
     expect(explainComboAccuracy(gags, 10)).not.toContain('cancel each other');
   });
+
+  it('counts prior-turn Trap damage and stun only when Lure hits', () => {
+    const turn = [GAGS.TenDollarBill, GAGS.WholeCreamPie, GAGS.WholeCreamPie, GAGS.WholeCreamPie];
+    const existingTrap = GAGS.TNT;
+    const target = { ...updated, existingTrap };
+    expect(calculateTotalDamage(turn, { trapGag: existingTrap }, 'updated').totalDamage).toBe(324);
+    expect(calculateComboAccuracy(turn, 16, target)).toBeCloseTo(0.85 * 0.96);
+    expect(calculateComboAccuracy(turn, 16, updated)).toBe(0);
+    expect(calculateTotalDamage(turn.slice(1), { trapGag: existingTrap }, 'updated').totalDamage).toBe(144);
+    const explanation = explainComboAccuracy(turn, 16, target);
+    expect(explanation).toContain('TNT was placed last turn');
+    expect(explanation).toContain('trapBonus 10');
+    expect(explanation).toContain('stun 50');
+  });
+
+  it('resolves new Trap placements against an organic Trap from the prior turn', () => {
+    const existingTrap = { ...GAGS.TNT, isOrganic: true };
+    const status = { trapGag: existingTrap };
+    const twoTraps = [GAGS.Trapdoor, GAGS.TenDollarBill];
+    const railroad = [GAGS.Railroad, GAGS.TenDollarBill];
+    expect(calculateTotalDamage(twoTraps, status, 'classic').totalDamage).toBe(198);
+    expect(calculateTotalDamage(twoTraps, status, 'updated').totalDamage).toBe(0);
+    expect(calculateTotalDamage(railroad, status, 'updated').totalDamage).toBe(200);
+    expect(calculateComboAccuracy(twoTraps, 10, { ...updated, existingTrap })).toBe(0);
+    expect(calculateComboAccuracy(railroad, 10, { ...updated, existingTrap })).toBe(0.95);
+    expect(calculateTotalDamage(railroad, { ...status, lured: true }, 'updated').totalDamage).toBe(0);
+  });
 });
 
 describe('calculateCogHealth', () => {

@@ -2,8 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from '../components/Header';
 import { TeamSettingsPanel } from '../components/TeamSettingsPanel';
 import { useCalculatorSettings } from '../settings/calculatorSettings';
-import { RoundActions } from './BattleResults';
 import { DefensePlanner } from './DefensePlanner';
+import { PlanBoard, PlanLine, percent } from './PlanBoard';
 import {
   boilerHealth,
   makeCog,
@@ -127,23 +127,11 @@ function useQuickPlan(
   };
 }
 
-function percent(value: number) {
-  if (value > 0.999 && value < 1) return '>99.9%';
-  if (value > 0 && value < 0.001) return '<0.1%';
-  return `${Number((value * 100).toFixed(1))}%`;
-}
-
-function QuickPlanCard({
-  plan,
-  recovery,
-}: {
-  plan: QuickPlan;
-  recovery?: Recovery;
-}) {
+function QuickPlanCard({ plan }: { plan: QuickPlan }) {
   const count = plan.round.before.cogs.length;
   return (
     <div className="quick-card-body">
-      <RoundActions round={plan.round} useSlotId />
+      <PlanBoard plan={plan} />
       <div className="quick-metrics">
         {plan.clearChance !== null && (
           <strong>{percent(plan.clearChance)} estimated Cog clear</strong>
@@ -162,26 +150,22 @@ function QuickPlanCard({
           {plan.level6} Lv. 6{plan.level7 > 0 && ` · ${plan.level7} Lv. 7`}
         </span>
       </div>
-      {count > 0 && (
-        <details className="quick-breakdown">
-          <summary>Individual Cog odds and damage</summary>
-          <ul>
-            {plan.round.before.cogs.map((cog, index) => (
-              <li key={cog.id}>
-                Cog {cog.id} · Lv. {cog.level} ·{' '}
-                {percent(plan.koChances[index])} estimated KO
-                {recovery &&
-                  recovery.hp[cog.id - 1] === undefined &&
-                  recovery.original[cog.id - 1] !== null &&
-                  ' at full HP'}{' '}
-                · {Math.round(plan.expectedDamage[index])} expected damage
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </div>
   );
+}
+
+// The headline numbers for one option, short enough for its summary line.
+function optionStats(plan: QuickPlan) {
+  const count = plan.round.before.cogs.length;
+  return [
+    plan.clearChance !== null && `${percent(plan.clearChance)} clear`,
+    count > 0 && `${Number(plan.expectedKOs.toFixed(2))}/${count} KOs`,
+    plan.round.before.boiler &&
+      `${Math.round(plan.expectedBossDamage)} Boiler dmg`,
+    `${plan.level6} Lv. 6${plan.level7 ? ` · ${plan.level7} Lv. 7` : ''}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export default function QuickPlanner({ visible }: { visible: boolean }) {
@@ -331,6 +315,17 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
     if (boiler) save({ ...lineup, boiler: { ...boiler, ...patch } });
   }
 
+  // Every other lineup worth a look: the two labeled picks, then the next best by strategy.
+  const options: { plan: QuickPlan; tag?: string }[] = plans
+    ? [
+        ...(plans.conserve ? [{ plan: plans.conserve, tag: 'Saves gags' }] : []),
+        ...(plans.reliable
+          ? [{ plan: plans.reliable, tag: 'Higher reliability' }]
+          : []),
+        ...(plans.alternatives ?? []).map((plan) => ({ plan })),
+      ]
+    : [];
+
   // The gag-only recommendation. During Defensive Strategy it sits under the remote plan.
   const summary = (
     <div className="quick-summary" aria-live="polite" aria-busy={pending}>
@@ -350,7 +345,7 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
           {previousPlan && (
             <div className="quick-stale">
               <p>Previous lineup · outdated</p>
-              <RoundActions round={previousPlan.round} useSlotId />
+              <PlanBoard plan={previousPlan} />
             </div>
           )}
         </div>
@@ -367,27 +362,26 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
               plans.recommended.clearChance < reliableClear && (
                 <p className="quick-note">Below the 80% clear target</p>
               )}
-            <QuickPlanCard plan={plans.recommended} recovery={recovery} />
+            <QuickPlanCard plan={plans.recommended} />
           </div>
-          {plans.conserve && (
-            <details className="quick-alternative">
-              <summary>
-                Save Gags{' '}
-                <span>
-                  {plans.conserve.level6} Lv. 6 · {plans.conserve.level7} Lv. 7
-                </span>
-              </summary>
-              <QuickPlanCard plan={plans.conserve} recovery={recovery} />
-            </details>
-          )}
-          {plans.reliable && (
-            <details className="quick-alternative">
-              <summary>
-                Higher Reliability{' '}
-                <span>{percent(plans.reliable.clearChance ?? 0)} clear</span>
-              </summary>
-              <QuickPlanCard plan={plans.reliable} recovery={recovery} />
-            </details>
+          {options.length > 0 && (
+            <div className="quick-options">
+              <h4>Other options</h4>
+              {options.map(({ plan, tag }) => (
+                <details className="quick-option" key={tag ?? optionStats(plan) + plan.safeScore}>
+                  <summary>
+                    <span className="quick-option-head">
+                      {tag && <span className="quick-option-tag">{tag}</span>}
+                      <span className="quick-option-stats">
+                        {optionStats(plan)}
+                      </span>
+                    </span>
+                    <PlanLine round={plan.round} />
+                  </summary>
+                  <QuickPlanCard plan={plan} />
+                </details>
+              ))}
+            </div>
           )}
         </>
       ) : (
