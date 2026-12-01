@@ -127,10 +127,11 @@ export default function CalculationDisplay({
 
         group.forEach((gag, i) => {
           const isPreview = !!gag.isPreview;
-          const isDuplicateTrap = i > 0 && gag.track === 'Trap' && group[i - 1].track === 'Trap';
+          // Two Traps on one Cog cancel each other, so every Trap in the group is inactive.
+          const isCancelledTrap = gag.track === 'Trap' && group.length > 1;
           const isInactiveInLuredRound = isTargetAlreadyLured && (gag.track === 'Trap' || gag.track === 'Lure');
 
-          const allowSoftDisable = !isPreview && (isDuplicateTrap || isInactiveInLuredRound);
+          const allowSoftDisable = !isPreview && (isCancelledTrap || isInactiveInLuredRound);
 
           if (i > 0) {
             elements.push(

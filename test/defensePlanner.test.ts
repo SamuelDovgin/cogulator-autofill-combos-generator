@@ -33,23 +33,37 @@ const gagsIn = (best: DefensePlan) =>
   );
 
 describe('Defense remotes', () => {
-  it('holds a high-level line through Defensive and leaves only the lowest Cog for Fired Up', () => {
+  it('holds a high-level line through Defensive and clears it as Fired Up starts', () => {
     const best = plan([14, 14, 13, 12]);
     expect(remoteOn(best, 1)?.kind).toBe('healing');
     expect(remoteOn(best, 2)?.kind).toBe('healing');
     expect(best.earlyFalls).toBe(0);
     expect(best.laffAtRisk).toBe(0);
     expect(best.promotions).toBe(0);
-    expect(best.survivors).toEqual([4]);
+    expect(best.survivors).toEqual([]);
+    expect(best.rounds.at(-1)?.fallen.sort()).toEqual([1, 2, 3, 4]);
   });
 
-  it('puts the Joke remote on the lowest Cog and tags it so the Boiler cannot Promote it', () => {
+  it('puts a Joke remote on the lowest Cog and never lets the Boiler Promote one', () => {
     const best = plan([12, 11, 10, 9]);
     expect(remoteOn(best, 4)?.kind).toBe('damage');
-    expect(remoteOn(best, 1)?.kind).toBe('healing');
-    expect(best.earlyFalls).toBe(0);
     expect(best.promotions).toBe(0);
-    expect(best.survivors).toHaveLength(1);
+    expect(best.laffAtRisk).toBe(0);
+  });
+
+  it('only lets a Cog fall early when the next round is the last, and marks it pick fast', () => {
+    for (const levels of [
+      [12, 11, 10, 9],
+      [15, 13, 9, 8],
+      [7, 7, 10, 11],
+    ]) {
+      const best = plan(levels);
+      best.rounds.forEach((round, index) => {
+        if (index < best.rounds.length - 2) expect(round.fallen).toEqual([]);
+        if (index > 0)
+          expect(round.pickFast).toBe(best.rounds[index - 1].fallen.length > 0);
+      });
+    }
   });
 
   it('never exceeds 2 Dance and 2 Joke remotes or doubles up on a Cog', () => {

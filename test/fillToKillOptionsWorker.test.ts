@@ -49,11 +49,12 @@ it('conserves Operas while keeping useful two-Opera finishers in the results', a
       solve({
         data: { ...request, excludeLevels, targetLevel: 16, conserveLevel7Gags: true },
       });
+      // Lv. 16 Cogs have -65 defense, so Sound rolls 95 + 60 - 65 = 90.
       expect(postMessage.mock.lastCall?.[0].options).toContainEqual(
         expect.objectContaining({
           addedGags: [GAGS.Foghorn, GAGS.Foghorn, GAGS.OperaSinger, GAGS.OperaSinger],
           totalDamage: 336,
-          accuracy: 0.95,
+          accuracy: 0.9,
         }),
       );
     }

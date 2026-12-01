@@ -4,6 +4,7 @@ export type {
   FillToKillOption,
   FillToKillRequest,
   GagConserveWeights,
+  RankingMode,
   SortMode,
   SortWeights,
   ToonRestriction,

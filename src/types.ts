@@ -41,6 +41,8 @@ export interface CogStatus {
   trapGag?: GagInfo;
   /** When true, a trap was triggered this round and subsequent lures cannot re-lure the cog. */
   trapTriggeredThisRound?: boolean;
+  /** When true, two Traps were placed this round and cancelled each other. */
+  trapConflict?: boolean;
 }
 
 export type GagInstance = GagInfo & {

@@ -2,15 +2,26 @@ import type { GagInfo, GagTrack } from '../types';
 import {
   calculateCogHealth,
   calculateComboAccuracy,
+  calculateComboOutcome,
   calculateTotalDamage,
 } from './calculatorUtils';
 import { DEFAULT_GAG_CONSERVE_WEIGHTS } from './defaultSettings';
 import { canAssignGagsToToons, eligibleToons, getSelectedToonMasks, toonAllows } from './toonTracks';
 import type { OrganicTrack, ToonRestriction } from './toonTracks';
+import {
+  compareByValue,
+  normalizeValueCosts,
+  scoreByValue,
+  type ValueRankingCosts,
+  type ValueScore,
+  valueGagCost,
+} from './valueRanking';
 
 export type { ToonRestriction } from './toonTracks';
 
 export type SortMode = 'accuracy' | 'conserve' | 'weighted';
+/** The Classic sort modes plus 'value', the New ranking (see valueRanking.ts). */
+export type RankingMode = SortMode | 'value';
 
 export type SortWeights = {
   accuracy: number;
@@ -46,9 +57,12 @@ export interface FillToKillRequest {
 
   enabledTracks?: Record<GagTrack, boolean>;
   preferAccuracy?: boolean;
-  sortMode?: SortMode;
+  sortMode?: RankingMode;
   sortWeights?: Partial<SortWeights>;
+  // Per-gag weights for the active ranking: the Classic table, or the New table with 'value'.
   gagConserveWeights?: GagConserveWeights;
+  // New ranking only: KO points per effective gag level and per Toon.
+  valueCosts?: Partial<ValueRankingCosts>;
   hideOverkillAdditions?: boolean;
   conserveLevel7Gags?: boolean;
   maxResults?: number;
@@ -69,6 +83,7 @@ export interface FillToKillOption {
   overkill: number;
   accuracy: number;
   weightedScore?: WeightedScore;
+  valueScore?: ValueScore;
 }
 
 function isLevelExcluded(
@@ -174,11 +189,11 @@ function normalizeSortWeights(req: FillToKillRequest): SortWeights {
 }
 
 
-function normalizeSortMode(req: FillToKillRequest, preferAccuracy: boolean): SortMode {
+function normalizeSortMode(req: FillToKillRequest, preferAccuracy: boolean): RankingMode {
   const toggles = (req as any).toggles ?? {};
 
   const raw = (req as any).sortMode ?? toggles.sortMode;
-  if (raw === 'accuracy' || raw === 'conserve' || raw === 'weighted') return raw;
+  if (raw === 'accuracy' || raw === 'conserve' || raw === 'weighted' || raw === 'value') return raw;
   return preferAccuracy ? 'accuracy' : 'conserve';
 }
 
@@ -475,6 +490,51 @@ function filterSupersetsWithNoDisplayedAccuracyGain(options: FillToKillOption[])
 }
 
 
+// New ranking: among lines with the same gag count, track mix and displayed KO chance,
+// keep the one that costs the fewest KO points. One-gag Lv. 7 finishers stay distinct.
+function filterEquivalentByValue(
+  options: FillToKillOption[],
+  cost: (option: FillToKillOption) => number,
+): FillToKillOption[] {
+  const best = new Map<string, { option: FillToKillOption; cost: number }>();
+  for (const option of options) {
+    const finisherKey = isOneGagLevel7Finisher(option) ? formatExactKey(option.addedGags) : '';
+    const key = `${option.addedGags.length}|${trackCountKey(option.addedGags)}|${Math.round(option.accuracy * 1000)}|${finisherKey}`;
+    const optionCost = cost(option);
+    const previous = best.get(key);
+    if (
+      !previous ||
+      optionCost < previous.cost - 1e-9 ||
+      (Math.abs(optionCost - previous.cost) <= 1e-9 && option.overkill < previous.option.overkill)
+    ) {
+      best.set(key, { option, cost: optionCost });
+    }
+  }
+  return Array.from(best.values(), ({ option }) => option);
+}
+
+// New ranking: score every line in absolute KO points, then sort best first.
+function sortOptionsByValue(
+  options: FillToKillOption[],
+  req: FillToKillRequest,
+  target: { initialLured: boolean; targetHpOverride: number | null },
+  weights: GagConserveWeights,
+  costs: ValueRankingCosts,
+): FillToKillOption[] {
+  const scored = options.map((option) => {
+    const { expectedDamage } = calculateComboOutcome(
+      [...req.currentGags, ...option.addedGags],
+      req.targetLevel,
+      target,
+    );
+    return {
+      ...option,
+      valueScore: scoreByValue(option.addedGags, option.accuracy, expectedDamage, weights, costs),
+    };
+  });
+  return scored.sort(compareByValue(req.currentGags));
+}
+
 function computeCandidatePool(req: FillToKillRequest, trackCapacity: Record<GagTrack, number>): GagInfo[] {
   const toggles = (req as any).toggles ?? {};
 
@@ -679,8 +739,17 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
   const distinctOptions = candidates.some(({ gag }) => gag.isOrganic)
     ? filterDuplicateOrganicVariants(allOptions)
     : allOptions;
+  const gagWeights: GagConserveWeights =
+    req.gagConserveWeights ?? req.toggles?.gagConserveWeights ?? {};
+  const valueCosts = normalizeValueCosts(req.valueCosts ?? req.toggles?.valueCosts);
   let optionsToSort = distinctOptions;
-  if (hideOverkillAdditions) {
+  if (hideOverkillAdditions && sortMode === 'value') {
+    // Drop redundant gags first, so a padded line can't knock out a cheaper finisher.
+    optionsToSort = filterEquivalentByValue(
+      filterSupersetsWithNoDisplayedAccuracyGain(distinctOptions),
+      (option) => valueGagCost(option.addedGags, gagWeights, valueCosts),
+    );
+  } else if (hideOverkillAdditions) {
     // Under level 7 conservation, compare only lines that survive without redundant gags.
     // Otherwise a redundant winner can knock out every finisher in its group.
     optionsToSort = req.conserveLevel7Gags
@@ -691,7 +760,15 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
   const maxResults = req.maxResults ?? (req as any).toggles?.maxResults ?? 20;
 
   const sorted =
-    sortMode === 'weighted'
+    sortMode === 'value'
+      ? sortOptionsByValue(
+        optionsToSort,
+        req,
+        { initialLured, targetHpOverride: hpOverride },
+        gagWeights,
+        valueCosts,
+      )
+      : sortMode === 'weighted'
       ? sortOptionsWeighted(
         optionsToSort,
         req.currentGags,

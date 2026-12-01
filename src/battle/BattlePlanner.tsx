@@ -323,9 +323,10 @@ export function BattlePlanner({
           <summary>How the planner works</summary>
           <p>
             It searches up to 12 rounds from the visible lineup. Gags use maxed
-            damage and track experience. Accuracy estimates retain the
-            calculator’s 95% cap. The live game’s soft-cap formula is
-            unpublished. Each planned action is charged to its Toon’s inventory.
+            damage and track experience. Accuracy estimates use the
+            calculator’s soft cap, taken from the TTR wiki because the game
+            doesn’t publish it. Each planned action is charged to its Toon’s
+            inventory.
           </p>
           <p>
             Boiler phases and entered Gag Ordinance advance automatically.

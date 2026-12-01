@@ -26,8 +26,9 @@ import { defaultEnabledTracks, useFillToKillOptions } from './hooks/useFillToKil
 import { findCanonicalGag } from './utils/gagLookup';
 import { canAssignGagsToToons, eligibleToons, getSelectedToonMasks, toonAllows } from './utils/toonTracks';
 import type { OrganicTrack } from './utils/toonTracks';
-import { DEFAULT_GAG_CONSERVE_WEIGHTS, DEFAULT_MAX_GENERATED, DEFAULT_SORT_MODE, DEFAULT_SORT_WEIGHTS, DEFAULT_TARGET_LEVEL } from './utils/defaultSettings';
-import { DEFAULT_EXCLUDE, useCalculatorSetting } from './settings/calculatorSettings';
+import { DEFAULT_GAG_CONSERVE_WEIGHTS, DEFAULT_MAX_GENERATED, DEFAULT_SORT_MODE, DEFAULT_SORT_WEIGHTS, DEFAULT_TARGET_LEVEL, DEFAULT_VALUE_GAG_WEIGHTS } from './utils/defaultSettings';
+import { type ComboRanking, DEFAULT_EXCLUDE, useCalculatorSetting } from './settings/calculatorSettings';
+import { DEFAULT_VALUE_RANKING_COSTS, normalizeValueCosts, type ValueRankingCosts } from './utils/valueRanking';
 
 import clickSfxFile from '../assets/sounds/Click.mp3';
 import hoverSfxFile from '../assets/sounds/GUI_rollover.mp3';
@@ -52,6 +53,9 @@ type FullSettingsV1 = {
     sortMode: SortMode;
     sortWeights: SortWeights;
     gagConserveWeights: GagConserveWeights;
+    comboRanking?: ComboRanking;
+    valueGagWeights?: GagConserveWeights;
+    valueCosts?: ValueRankingCosts;
     hideOverkillAdditions: boolean;
     conserveLevel7Gags: boolean;
     maxGenerated: number;
@@ -64,6 +68,16 @@ type FullSettingsV1 = {
     selectedGags: ExportedGag[];
   };
 };
+
+// Copies imported weights onto a base table, keeping only numbers and clamping them to 0..1.
+function mergeWeights(base: GagConserveWeights, raw: object): GagConserveWeights {
+  const next: GagConserveWeights = { ...base };
+  for (const [key, value] of Object.entries(raw)) {
+    const n = Number(value);
+    if (Number.isFinite(n)) next[key] = Math.max(0, Math.min(1, n));
+  }
+  return next;
+}
 
 function subscribeToMode(onChange: () => void) {
   window.addEventListener('hashchange', onChange);
@@ -112,6 +126,10 @@ function ComboCalculator() {
   const [sortMode, setSortMode] = useCalculatorSetting('sortMode');
   const [sortWeights, setSortWeights] = useCalculatorSetting('sortWeights');
   const [gagConserveWeights, setGagConserveWeights] = useCalculatorSetting('gagConserveWeights');
+  // The New ranking has its own weights and costs, so switching never touches the Classic ones.
+  const [comboRanking, setComboRanking] = useCalculatorSetting('comboRanking');
+  const [valueGagWeights, setValueGagWeights] = useCalculatorSetting('valueGagWeights');
+  const [valueCosts, setValueCosts] = useCalculatorSetting('valueCosts');
   const preferAccuracy = sortMode === 'accuracy';
   const [hideOverkillAdditions, setHideOverkillAdditions] = useCalculatorSetting('hideOverkillAdditions');
   const [conserveLevel7Gags, setConserveLevel7Gags] = useCalculatorSetting('conserveLevel7Gags');
@@ -238,9 +256,11 @@ function ComboCalculator() {
   const { totalDamage, baseDamage, groupBonus, lureBonus } = useMemo(() => {
     return calculateTotalDamage(calcSelectedGags, { lured: isTargetAlreadyLured });
   }, [calcSelectedGags, isTargetAlreadyLured]);
-  const pendingTrap = calcSelectedGags.some(({ track }) => track === 'Lure')
+  const selectedTraps = calcSelectedGags.filter(({ track }) => track === 'Trap');
+  const trapsCancel = selectedTraps.length > 1;
+  const pendingTrap = trapsCancel || calcSelectedGags.some(({ track }) => track === 'Lure')
     ? undefined
-    : calcSelectedGags.find(({ track }) => track === 'Trap');
+    : selectedTraps[0];
 
   const selectionAccuracy = useMemo(
     () =>
@@ -321,6 +341,9 @@ function ComboCalculator() {
     setSortMode(DEFAULT_SORT_MODE);
     setSortWeights(DEFAULT_SORT_WEIGHTS);
     setGagConserveWeights({ ...DEFAULT_GAG_CONSERVE_WEIGHTS });
+    setComboRanking('classic');
+    setValueGagWeights({ ...DEFAULT_VALUE_GAG_WEIGHTS });
+    setValueCosts({ ...DEFAULT_VALUE_RANKING_COSTS });
     setHideOverkillAdditions(true);
     setConserveLevel7Gags(false);
     setMaxGenerated(DEFAULT_MAX_GENERATED);
@@ -346,6 +369,9 @@ function ComboCalculator() {
         sortMode,
         sortWeights,
         gagConserveWeights,
+        comboRanking,
+        valueGagWeights,
+        valueCosts,
         hideOverkillAdditions,
         conserveLevel7Gags,
         maxGenerated,
@@ -378,6 +404,9 @@ function ComboCalculator() {
     sortMode,
     sortWeights,
     gagConserveWeights,
+    comboRanking,
+    valueGagWeights,
+    valueCosts,
     hideOverkillAdditions,
     conserveLevel7Gags,
     maxGenerated,
@@ -397,9 +426,12 @@ function ComboCalculator() {
       sortMode,
       sortWeights,
       gagConserveWeights,
+      comboRanking,
+      valueGagWeights,
+      valueCosts,
     };
     return JSON.stringify(weightsOnly, null, 2);
-  }, [sortMode, sortWeights, gagConserveWeights]);
+  }, [sortMode, sortWeights, gagConserveWeights, comboRanking, valueGagWeights, valueCosts]);
 
   const applySettingsJson = useCallback(
     (raw: string): { ok: boolean; message: string } => {
@@ -433,6 +465,15 @@ function ComboCalculator() {
             next[k] = Math.max(0, Math.min(1, n));
           }
           setGagConserveWeights(next);
+        }
+        if (obj.comboRanking === 'classic' || obj.comboRanking === 'value') {
+          setComboRanking(obj.comboRanking);
+        }
+        if (obj.valueGagWeights && typeof obj.valueGagWeights === 'object') {
+          setValueGagWeights(mergeWeights(valueGagWeights, obj.valueGagWeights));
+        }
+        if (obj.valueCosts && typeof obj.valueCosts === 'object') {
+          setValueCosts(normalizeValueCosts(obj.valueCosts));
         }
         return { ok: true, message: 'Applied weights-only JSON.' };
       }
@@ -508,6 +549,15 @@ function ComboCalculator() {
         setGagConserveWeights(next);
       }
 
+      // Older exports predate the New ranking, so they restore Classic.
+      setComboRanking(s.comboRanking === 'value' ? 'value' : 'classic');
+      if (s.valueGagWeights && typeof s.valueGagWeights === 'object') {
+        setValueGagWeights(mergeWeights(DEFAULT_VALUE_GAG_WEIGHTS, s.valueGagWeights));
+      }
+      if (s.valueCosts && typeof s.valueCosts === 'object') {
+        setValueCosts(normalizeValueCosts(s.valueCosts));
+      }
+
       if (typeof s.hideOverkillAdditions === 'boolean') setHideOverkillAdditions(s.hideOverkillAdditions);
       setConserveLevel7Gags(s.conserveLevel7Gags === true);
 
@@ -564,7 +614,7 @@ function ComboCalculator() {
 
       return { ok: true, message: 'Applied full settings JSON.' };
     },
-    [sortWeights, gagConserveWeights],
+    [sortWeights, gagConserveWeights, valueGagWeights],
   );
 
   const applyAddedGags = useCallback(
@@ -633,6 +683,7 @@ function ComboCalculator() {
   const isPreviewSearch = previewLevel !== null || calcSelectedGags.some((gag) => gag.isPreview);
 
   // Keep fill suggestions up to date for the effective selection & level.
+  const valueRanking = comboRanking === 'value';
   useEffect(() => {
     if (effectiveTargetLevel === null) return;
     void computeFillToKillOptions({
@@ -644,9 +695,10 @@ function ComboCalculator() {
       lureTrackMultiplier: lureTracksMultiplierEnabled ? lureTracksMultiplier : 1,
       excludeLevels,
       enabledTracks,
-      sortMode,
+      sortMode: valueRanking ? 'value' : sortMode,
       sortWeights,
-      gagConserveWeights,
+      gagConserveWeights: valueRanking ? valueGagWeights : gagConserveWeights,
+      valueCosts,
       preferAccuracy,
       hideOverkillAdditions,
       conserveLevel7Gags,
@@ -667,6 +719,9 @@ function ComboCalculator() {
     sortMode,
     sortWeights,
     gagConserveWeights,
+    valueRanking,
+    valueGagWeights,
+    valueCosts,
     preferAccuracy,
     hideOverkillAdditions,
     conserveLevel7Gags,
@@ -943,6 +998,7 @@ function ComboCalculator() {
                     <span className="font-cog">- {lureBonus}</span>
                   </div>
                   <div className="h-10 text-xs leading-5 text-amber-200 sm:h-5">
+                    {trapsCancel && 'Two Traps on one Cog cancel each other, so neither deals damage.'}
                     {pendingTrap && (
                       <>
                         {pendingTrap.isOrganic ? 'Organic ' : ''}{pendingTrap.name} deals{' '}
@@ -1031,10 +1087,16 @@ function ComboCalculator() {
                   hasSearchError={isFillFailed}
                   sortMode={sortMode}
                   onSortModeChange={handleSortModeChange}
+                  comboRanking={comboRanking}
+                  onComboRankingChange={setComboRanking}
                   sortWeights={sortWeights}
                   onSortWeightsChange={handleSortWeightsChange}
                   gagConserveWeights={gagConserveWeights}
                   onGagConserveWeightsChange={setGagConserveWeights}
+                  valueGagWeights={valueGagWeights}
+                  onValueGagWeightsChange={setValueGagWeights}
+                  valueCosts={valueCosts}
+                  onValueCostsChange={setValueCosts}
                   hideOverkillAdditions={hideOverkillAdditions}
                   onHideOverkillChange={handleHideOverkillChange}
                   conserveLevel7Gags={conserveLevel7Gags}

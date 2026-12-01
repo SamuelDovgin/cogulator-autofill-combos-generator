@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import type { ComboRanking } from '../settings/calculatorSettings';
 import type { GagInfo, GagInstance } from '../types';
 import {
   calculateCogHealth,
@@ -7,6 +8,8 @@ import {
   calculateTotalDamage,
   explainComboAccuracy,
 } from '../utils/calculatorUtils';
+import { DEFAULT_GAG_CONSERVE_WEIGHTS, DEFAULT_VALUE_GAG_WEIGHTS } from '../utils/defaultSettings';
+import type { ValueRankingCosts } from '../utils/valueRanking';
 import { Buttoon } from './Buttoon';
 import type {
   FillToKillOption,
@@ -51,10 +54,16 @@ interface Props {
   hasSearchError: boolean;
   sortMode: SortMode;
   onSortModeChange: (mode: SortMode) => void;
+  comboRanking: ComboRanking;
+  onComboRankingChange: (next: ComboRanking) => void;
   sortWeights: SortWeights;
   onSortWeightsChange: (next: SortWeights) => void;
   gagConserveWeights: GagConserveWeights;
   onGagConserveWeightsChange: (next: GagConserveWeights) => void;
+  valueGagWeights: GagConserveWeights;
+  onValueGagWeightsChange: (next: GagConserveWeights) => void;
+  valueCosts: ValueRankingCosts;
+  onValueCostsChange: (next: ValueRankingCosts) => void;
   hideOverkillAdditions: boolean;
   onHideOverkillChange: (hide: boolean) => void;
   conserveLevel7Gags: boolean;
@@ -82,10 +91,16 @@ export function KillOptionsTable({
   hasSearchError,
   sortMode,
   onSortModeChange,
+  comboRanking,
+  onComboRankingChange,
   sortWeights,
   onSortWeightsChange,
   gagConserveWeights,
   onGagConserveWeightsChange,
+  valueGagWeights,
+  onValueGagWeightsChange,
+  valueCosts,
+  onValueCostsChange,
   hideOverkillAdditions,
   onHideOverkillChange,
   conserveLevel7Gags,
@@ -103,7 +118,10 @@ export function KillOptionsTable({
   onSetLureTracksMultiplier,
 }: Props) {
   const [showGagWeights, setShowGagWeights] = useState(false);
+  const [showValueWeights, setShowValueWeights] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const valueRanking = comboRanking === 'value';
+  const showScoreColumn = showScores && (valueRanking || sortMode === 'weighted');
 
   const hp = useMemo(
     () => targetHpOverride ?? calculateCogHealth(targetLevel),
@@ -138,6 +156,21 @@ export function KillOptionsTable({
         targetHpOverride,
       });
 
+      const v = options[idx].valueScore;
+      if (v) {
+        return [
+          accTip,
+          '',
+          'New ranking score details:',
+          '  Score = 100 x KO - gag cost - Toon cost',
+          `  KO = ${v.ko.toFixed(1)}`,
+          `  Gag cost = ${v.gagCost.toFixed(1)}  (${valueCosts.gagScale} x level x weight, summed over added gags)`,
+          `  Toon cost = ${v.toonCost.toFixed(1)}  (${valueCosts.perToon} per Toon)`,
+          `  Score = ${v.total.toFixed(1)}`,
+          `  Expected damage this turn = ${v.expectedDamage.toFixed(1)} of ${hp} HP (breaks ties)`,
+        ].join('\n');
+      }
+
       const s = options[idx].weightedScore;
       if (!s) return accTip;
 
@@ -167,6 +200,8 @@ export function KillOptionsTable({
     sortWeights,
     isTargetAlreadyLured,
     targetHpOverride,
+    valueCosts,
+    hp,
   ]);
 
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -197,6 +232,37 @@ export function KillOptionsTable({
                 {currentGags.length ? formatAccuracy(currentAccuracy) : 'N/A'}
               </span>
             </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[11px] uppercase tracking-wide text-slate-400">Ranking:</span>
+              <div className="flex overflow-hidden rounded-md border border-blue-800">
+                {(['classic', 'value'] as const).map((ranking) => (
+                  <button
+                    key={ranking}
+                    type="button"
+                    aria-pressed={comboRanking === ranking}
+                    title={
+                      ranking === 'classic'
+                        ? 'Your original sort modes and weights, unchanged.'
+                        : 'Scores each line in KO points: KO chance minus the gags and Toons it spends.'
+                    }
+                    onClick={() => onComboRankingChange(ranking)}
+                    className={[
+                      'px-2 py-1 text-[11px] font-bold',
+                      comboRanking === ranking
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-blue-950 text-blue-100 hover:bg-blue-900',
+                    ].join(' ')}
+                  >
+                    {ranking === 'classic' ? 'Classic' : 'New'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {valueRanking ? (
+              <div className="pt-1 text-[11px] text-slate-400">
+                Score = KO chance minus the gags and Toons each line spends.
+              </div>
+            ) : (
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="text-[11px] uppercase tracking-wide text-slate-400">Sort:</span>
 
@@ -239,6 +305,7 @@ export function KillOptionsTable({
                 </button>
               </div>
             </div>
+            )}
           </div>
         </div>
 
@@ -295,7 +362,7 @@ export function KillOptionsTable({
                   <th className="sticky top-0 z-10 bg-slate-900 py-2 pr-3 whitespace-nowrap">
                     Over
                   </th>
-                  {sortMode === 'weighted' && showScores && (
+                  {showScoreColumn && (
                     <th className="sticky top-0 z-10 bg-slate-900 py-2 pr-3 whitespace-nowrap">
                       Score
                     </th>
@@ -307,6 +374,7 @@ export function KillOptionsTable({
                 {options.map((opt, idx) => {
                   const toonsUsed = currentGags.length + opt.addedGags.length;
                   const score = opt.weightedScore;
+                  const value = opt.valueScore;
                   const comboItems = buildComboItems(opt.addedGags);
 
                   return (
@@ -331,7 +399,21 @@ export function KillOptionsTable({
                         />
                       </td>
                       <td className="py-2 pr-3 tabular-nums text-slate-200">{opt.overkill}</td>
-                      {sortMode === 'weighted' && showScores && score && (
+                      {showScoreColumn && value && (
+                        <td className="py-2 pr-3 text-slate-200">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="font-bold tabular-nums text-emerald-300">
+                              {value.total.toFixed(1)}
+                            </span>
+                            <div className="flex gap-1.5 text-[10px] text-slate-400">
+                              <span title="100 x KO chance">KO:{value.ko.toFixed(0)}</span>
+                              <span title="Gag cost in KO points">G:-{value.gagCost.toFixed(1)}</span>
+                              <span title="Toon cost in KO points">T:-{value.toonCost.toFixed(0)}</span>
+                            </div>
+                          </div>
+                        </td>
+                      )}
+                      {showScoreColumn && !valueRanking && score && (
                         <td className="py-2 pr-3 text-slate-200">
                           <div className="flex flex-col gap-0.5">
                             <span className="font-bold tabular-nums text-yellow-300">
@@ -371,7 +453,9 @@ export function KillOptionsTable({
       </div>
 
       <div className="mt-2 text-xs text-slate-400/90">
-        {sortMode === 'accuracy'
+        {valueRanking
+          ? 'New ranking: KO chance minus the gags and Toons each line spends.'
+          : sortMode === 'accuracy'
           ? 'Ranked by kill chance, then by gag level used.'
           : sortMode === 'conserve'
             ? 'Ranked by gag level used, then by kill chance.'
@@ -381,9 +465,13 @@ export function KillOptionsTable({
       {showSettingsModal && (
         <KillComboSettingsModal
           sortMode={sortMode}
+          comboRanking={comboRanking}
           sortWeights={sortWeights}
           onSortWeightsChange={onSortWeightsChange}
           onOpenGagWeights={() => setShowGagWeights(true)}
+          valueCosts={valueCosts}
+          onValueCostsChange={onValueCostsChange}
+          onOpenValueWeights={() => setShowValueWeights(true)}
           hideOverkillAdditions={hideOverkillAdditions}
           onHideOverkillChange={onHideOverkillChange}
           conserveLevel7Gags={conserveLevel7Gags}
@@ -407,6 +495,24 @@ export function KillOptionsTable({
           weights={gagConserveWeights}
           onChange={onGagConserveWeightsChange}
           onClose={() => setShowGagWeights(false)}
+        />
+      )}
+
+      {showValueWeights && (
+        <GagConserveWeightsModal
+          title="New ranking gag weights"
+          description={
+            <>
+              Used only by the <span className="font-bold">New</span> ranking; your Classic weights stay as they are.
+              A gag costs {valueCosts.gagScale} × level × weight KO points.
+            </>
+          }
+          weights={valueGagWeights}
+          defaults={DEFAULT_VALUE_GAG_WEIGHTS}
+          costScale={valueCosts.gagScale}
+          copyFrom={{ label: 'Copy Classic weights', weights: { ...DEFAULT_GAG_CONSERVE_WEIGHTS, ...gagConserveWeights } }}
+          onChange={onValueGagWeightsChange}
+          onClose={() => setShowValueWeights(false)}
         />
       )}
     </div>

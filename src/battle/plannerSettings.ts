@@ -10,9 +10,10 @@ import {
 } from '../utils/defaultSettings';
 import type {
   GagConserveWeights,
-  SortMode,
+  RankingMode,
   SortWeights,
 } from '../utils/fillToKill';
+import type { ValueRankingCosts } from '../utils/valueRanking';
 import {
   type OrganicTrack,
   type ToonRestriction,
@@ -33,12 +34,16 @@ export interface PlannerSettings {
   organicTracks?: OrganicTrack[];
   excludeLevels: ExcludeLevels;
   enabledTracks: Partial<Record<GagTrack, boolean>>;
-  sortMode: SortMode;
+  /** 'value' when the calculator's New ranking is on. */
+  sortMode: RankingMode;
   sortWeights: SortWeights;
+  /** The active ranking's gag weights: Classic, or the New ranking's own table. */
   gagConserveWeights: GagConserveWeights;
   hideOverkillAdditions: boolean;
   conserveLevel7Gags: boolean;
   lureTrackMultiplier: number;
+  /** New ranking costs. Omitted means the defaults. */
+  valueCosts?: ValueRankingCosts;
 }
 
 export function plannerSettingsFrom(
@@ -47,6 +52,8 @@ export function plannerSettingsFrom(
   const toons = settings.maxToons;
   const perToon = <T>(values: T[], fallback: T) =>
     Array.from({ length: toons }, (_, toon) => values[toon] ?? fallback);
+  // The planner follows whichever ranking the calculator shows.
+  const value = settings.comboRanking === 'value';
   return {
     toons,
     toonRestrictions: perToon(settings.toonRestrictions, 'none'),
@@ -55,14 +62,17 @@ export function plannerSettingsFrom(
       : undefined,
     excludeLevels: settings.excludeLevels,
     enabledTracks: settings.enabledTracks,
-    sortMode: settings.sortMode,
+    sortMode: value ? 'value' : settings.sortMode,
     sortWeights: settings.sortWeights,
-    gagConserveWeights: settings.gagConserveWeights,
+    gagConserveWeights: value
+      ? settings.valueGagWeights
+      : settings.gagConserveWeights,
     hideOverkillAdditions: settings.hideOverkillAdditions,
     conserveLevel7Gags: settings.conserveLevel7Gags,
     lureTrackMultiplier: settings.lureTracksMultiplierEnabled
       ? settings.lureTracksMultiplier
       : 1,
+    ...(value ? { valueCosts: settings.valueCosts } : {}),
   };
 }
 

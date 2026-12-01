@@ -6,11 +6,58 @@ import type { DamageResult } from '../src/utils/calculatorUtils';
 import {
   calculateCogHealth,
   calculateComboAccuracy,
+  calculateLureComboBonus,
   calculateTotalDamage,
   explainComboAccuracy,
+  finalHitChance,
   getGagAccuracy,
   getGagDmg,
+  getTargetDefense,
 } from '../src/utils/calculatorUtils';
+
+// Rules checked against https://toontownrewritten.wiki/Accuracy and /Lure.
+describe('game rules', () => {
+  it('uses -60 defense for Lv. 13-15 Cogs and -65 from Lv. 16', () => {
+    expect([12, 13, 15, 16, 19, 20].map(getTargetDefense)).toEqual([
+      -55, -60, -60, -65, -65, -65,
+    ]);
+    // Elephant Trunk rolls 95 + 60 - 65 = 90 against Lv. 16.
+    expect(calculateComboAccuracy([GAGS.ElephantTrunk], 16, { targetHpOverride: 1 })).toBe(0.9);
+  });
+
+  it('applies the soft cap past 95 and the 5 floor', () => {
+    const rolls = [4, 94, 95, 109, 110, 129, 130, 154, 155, 184, 185, 219, 220, 300];
+    expect(rolls.map(finalHitChance)).toEqual([
+      5, 94, 95, 95, 96, 96, 97, 97, 98, 98, 99, 99, 100, 100,
+    ]);
+    // Seltzer Bottle against Lv. 8 rolls 95 + 60 - 35 = 120.
+    expect(calculateComboAccuracy([GAGS.SeltzerBottle], 8, { targetHpOverride: 1 })).toBe(0.96);
+    expect(explainComboAccuracy([GAGS.SeltzerBottle], 8)).toContain('= 96%');
+  });
+
+  it('grants multi-Lure bonuses by tier', () => {
+    const bonus = (...gags: GagInfo[]) => calculateLureComboBonus(gags);
+    expect(bonus(GAGS.TenDollarBill, GAGS.TenDollarBill)).toBe(20);
+    expect(bonus(GAGS.TenDollarBill, GAGS.FiveDollarBill)).toBe(15);
+    expect(bonus(GAGS.TenDollarBill, GAGS.OneDollarBill)).toBe(10);
+    expect(bonus(GAGS.Presentation, GAGS.HypnoGoggles)).toBe(20);
+    expect(bonus(GAGS.HypnoGoggles, GAGS.BigMagnet)).toBe(15);
+    expect(bonus(GAGS.BigMagnet, GAGS.SmallMagnet)).toBe(15);
+    expect(bonus(GAGS.TenDollarBill, GAGS.FiveDollarBill, GAGS.OneDollarBill)).toBe(25);
+    // A single Lure and a group Lure never combine.
+    expect(bonus(GAGS.TenDollarBill, GAGS.HypnoGoggles)).toBe(0);
+  });
+
+  it('cancels two Traps on one Cog, so Lure lures it instead', () => {
+    const gags = [GAGS.TNT, GAGS.Trapdoor, GAGS.TenDollarBill, GAGS.WholeCreamPie];
+    // No Trap damage; the lured Cog takes 40 + 20 Lure bonus from the pie.
+    expect(calculateTotalDamage(gags)).toMatchObject({ baseDamage: 40, lureBonus: 20, totalDamage: 60 });
+    expect(calculateComboAccuracy(gags, 10)).toBe(0);
+    expect(explainComboAccuracy(gags, 10)).toContain('Two Traps on one Cog cancel each other');
+    // One Trap still springs.
+    expect(calculateComboAccuracy([GAGS.TNT, GAGS.TenDollarBill], 10)).toBe(0.95);
+  });
+});
 
 describe('calculateCogHealth', () => {
   it('should be greater than 0', () => {
@@ -165,14 +212,15 @@ describe('lure, organic throw', () => {
   });
 });
 
-describe('multiple trap', () => {
+describe('multiple traps cancel each other', () => {
+  // https://toontownrewritten.wiki/Trap: Traps on the same Cog cancel each other out.
   const gags = [GAGS.Rake, GAGS.Trapdoor, GAGS.Quicksand, GAGS.TenDollarBill];
   const result = calculateTotalDamage(gags);
   expectDamages(result, {
-    baseDamage: 20,
+    baseDamage: 0,
     groupBonus: 0,
     lureBonus: 0,
-    totalDamage: 20,
+    totalDamage: 0,
   });
 });
 

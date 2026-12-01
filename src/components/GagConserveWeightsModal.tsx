@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 
 import type { GagInfo } from '../types';
 import { GagTracks } from '../data/gagTracksInfo';
@@ -16,17 +16,30 @@ function clamp01(v: number) {
 }
 
 
-function buildDefaultWeights(): GagConserveWeights {
-  return { ...DEFAULT_GAG_CONSERVE_WEIGHTS };
-}
-
 type Props = {
   weights: GagConserveWeights;
   onChange: (next: GagConserveWeights) => void;
   onClose: () => void;
+  /** Defaults to the Classic title, text and weights. */
+  title?: string;
+  description?: ReactNode;
+  defaults?: GagConserveWeights;
+  /** When set, each gag also shows its cost: costScale × level × weight KO points. */
+  costScale?: number;
+  /** Offers a button that copies another weight table in. */
+  copyFrom?: { label: string; weights: GagConserveWeights };
 };
 
-export default function GagConserveWeightsModal({ weights, onChange, onClose }: Props) {
+export default function GagConserveWeightsModal({
+  weights,
+  onChange,
+  onClose,
+  title = 'Gag retain weights',
+  description,
+  defaults = DEFAULT_GAG_CONSERVE_WEIGHTS,
+  costScale,
+  copyFrom,
+}: Props) {
   const tracksToShow = useMemo(() => {
     // Keep the modal focused: Toon-Up isn't used in kill combos, so hide it by default.
     return GagTracks.filter((t) => t.name !== 'Toonup');
@@ -40,14 +53,23 @@ export default function GagConserveWeightsModal({ weights, onChange, onClose }: 
       >
         <div className="flex items-start justify-between gap-3 border-b border-blue-900/60 p-4">
           <div>
-            <div className="font-minnie text-xl text-white">Gag retain weights</div>
+            <div className="font-minnie text-xl text-white">{title}</div>
             <div className="mt-1 text-sm text-slate-300">
-              These only affect the <span className="font-bold">Weighted</span> sort's “Levels” score.
+              {description ?? (
+                <>
+                  These only affect the <span className="font-bold">Weighted</span> sort's “Levels” score.
+                </>
+              )}{' '}
               Set <span className="font-bold">0</span> to spend freely, <span className="font-bold">1</span> to conserve.
             </div>
           </div>
           <div className="flex shrink-0 gap-2">
-            <Buttoon type="button" onClick={() => onChange(buildDefaultWeights())}>Reset</Buttoon>
+            {copyFrom && (
+              <Buttoon type="button" onClick={() => onChange({ ...copyFrom.weights })}>
+                {copyFrom.label}
+              </Buttoon>
+            )}
+            <Buttoon type="button" onClick={() => onChange({ ...defaults })}>Reset</Buttoon>
             <Buttoon type="button" onClick={onClose}>Close</Buttoon>
           </div>
         </div>
@@ -62,7 +84,7 @@ export default function GagConserveWeightsModal({ weights, onChange, onClose }: 
                     type="button"
                     onClick={() => {
                       const next = { ...weights };
-                      for (const g of t.gags) next[gagKey(g)] = Number(DEFAULT_GAG_CONSERVE_WEIGHTS[gagKey(g)] ?? 0.5);
+                      for (const g of t.gags) next[gagKey(g)] = Number(defaults[gagKey(g)] ?? 0.5);
                       onChange(next);
                     }}
                     className="rounded-md border border-blue-800 bg-blue-950 px-2 py-1 text-[11px] font-bold text-blue-100 hover:bg-blue-900"
@@ -78,14 +100,21 @@ export default function GagConserveWeightsModal({ weights, onChange, onClose }: 
                     .sort((a, b) => a.level - b.level)
                     .map((g) => {
                       const key = gagKey(g);
-                      const val = clamp01(Number(weights[key] ?? DEFAULT_GAG_CONSERVE_WEIGHTS[key] ?? 0.5));
+                      const val = clamp01(Number(weights[key] ?? defaults[key] ?? 0.5));
                       return (
                         <div
                           key={key}
                           className="flex items-center justify-between gap-3 rounded-lg border border-blue-900/40 bg-slate-950/50 px-3 py-2"
                         >
                           <div className="min-w-0">
-                            <div className="text-[11px] text-slate-400">Lvl {g.level}</div>
+                            <div className="text-[11px] text-slate-400">
+                              Lvl {g.level}
+                              {costScale !== undefined && (
+                                <span title="KO points this gag costs in the New ranking">
+                                  &nbsp;· {(costScale * g.level * val).toFixed(1)} pts
+                                </span>
+                              )}
+                            </div>
                             <div className="truncate text-sm text-slate-100">{g.name}</div>
                           </div>
 

@@ -85,11 +85,28 @@ const DEFAULT_TARGET_DEFENSE = -65;
 const DAMAGE_TRACKS: GagTrack[] = ['Sound', 'Throw', 'Squirt', 'Drop'];
 const TRACK_ORDER = gagTrackMetadata.map((track) => track.name);
 
+// https://toontownrewritten.wiki/Accuracy: Lv. 13–15 Cogs have -60 defense, Lv. 16 and up -65.
 export function getTargetDefense(level: number): number {
   if (level <= 0) return 0;
   if (TARGET_DEFENSE[level] !== undefined) return TARGET_DEFENSE[level];
-  if (level >= 13 && level <= 19) return -60;
+  if (level >= 13 && level <= 15) return -60;
   return DEFAULT_TARGET_DEFENSE;
+}
+
+/**
+ * Turns a raw attack roll (atkAcc) into the chance a gag hits, in percent.
+ * Rolls under 5 rise to 5. Since TTR v4.3.3, 95% is a soft cap: bonuses past
+ * it still add a little, up to a sure hit at 220. The thresholds come from the
+ * TTR wiki's Accuracy page; Toontown Rewritten hasn't published them.
+ */
+export function finalHitChance(atkAcc: number): number {
+  if (atkAcc >= 220) return 100;
+  if (atkAcc >= 185) return 99;
+  if (atkAcc >= 155) return 98;
+  if (atkAcc >= 130) return 97;
+  if (atkAcc >= 110) return 96;
+  if (atkAcc >= 95) return 95;
+  return Math.max(5, atkAcc);
 }
 
 function buildTrackExpMap(gags: GagInfo[]) {
@@ -108,6 +125,12 @@ function buildTrackExpMap(gags: GagInfo[]) {
   return expByTrack;
 }
 
+// Two Traps on one Cog cancel each other (https://toontownrewritten.wiki/Trap),
+// so only a lone Trap is set. With none set, Lure lures the Cog as usual.
+function activeTraps(traps: GagInfo[] = []): GagInfo[] {
+  return traps.length === 1 ? traps : [];
+}
+
 function clampStunBonus(stunBonus: number) {
   return Math.min(75, stunBonus);
 }
@@ -118,31 +141,70 @@ function applyAccuracyCaps(
   opts?: { dropOnLured?: boolean },
 ) {
   if (opts?.dropOnLured && track === 'Drop') return 0;
-  if (atkAcc > 95) return 95;
-  // Global 5% floor (Drop shares the same floor unless on a lured target)
-  return Math.max(5, atkAcc);
+  // 5% floor and the 95% soft cap (Drop shares the floor unless on a lured target)
+  return finalHitChance(atkAcc);
+}
+
+type ComboTarget = { initialLured?: boolean; targetHpOverride?: number | null };
+
+function comboTargetHp(targetLevel: number, options?: ComboTarget) {
+  return (options?.targetHpOverride ?? null) !== null && Number.isFinite(Number(options?.targetHpOverride))
+    ? Math.max(0, Math.floor(Number(options?.targetHpOverride)))
+    : calculateCogHealth(targetLevel);
 }
 
 export function calculateComboAccuracy(
   gags: GagInfo[],
   targetLevel: number | null = 1,
-  options?: { initialLured?: boolean; targetHpOverride?: number | null },
+  options?: ComboTarget,
 ): number {
   if (gags.length === 0) return 0;
+  const hp = comboTargetHp(targetLevel ?? 1, options);
+  let totalProb = 0;
+  forEachComboOutcome(gags, targetLevel ?? 1, options, (prob, totalDamage) => {
+    if (totalDamage >= hp) {
+      totalProb += prob;
+    }
+  });
+  return Number.isFinite(totalProb) ? totalProb : 0;
+}
+
+/**
+ * One-turn KO chance plus expected damage, capped at the Cog's HP, over the
+ * same hit and miss branches as calculateComboAccuracy.
+ */
+export function calculateComboOutcome(
+  gags: GagInfo[],
+  targetLevel: number | null = 1,
+  options?: ComboTarget,
+): { koChance: number; expectedDamage: number } {
+  if (gags.length === 0) return { koChance: 0, expectedDamage: 0 };
+  const hp = comboTargetHp(targetLevel ?? 1, options);
+  let koChance = 0;
+  let expectedDamage = 0;
+  forEachComboOutcome(gags, targetLevel ?? 1, options, (prob, totalDamage) => {
+    if (totalDamage >= hp) koChance += prob;
+    expectedDamage += prob * Math.min(hp, totalDamage);
+  });
+  return { koChance, expectedDamage };
+}
+
+// Visits every hit and miss branch of a one-target combo with its chance and all-hit damage.
+function forEachComboOutcome(
+  gags: GagInfo[],
+  level: number,
+  options: ComboTarget | undefined,
+  onLeaf: (prob: number, totalDamage: number) => void,
+) {
   const trackUsage = new Map<GagTrack, GagInfo[]>();
   for (const gag of gags) {
     trackUsage.set(gag.track, [...(trackUsage.get(gag.track) ?? []), gag]);
   }
 
-  const level = targetLevel ?? 1;
   const trackExpByTrack = buildTrackExpMap(gags);
   const initialLured = !!options?.initialLured;
-  const hp = (options?.targetHpOverride ?? null) !== null && Number.isFinite(Number(options?.targetHpOverride))
-    ? Math.max(0, Math.floor(Number(options?.targetHpOverride)))
-    : calculateCogHealth(level);
 
-  // Only one Trap can be active on a target; extra Trap gags are redundant.
-  const trapGags = (trackUsage.get('Trap') ?? []).slice(0, 1);
+  const trapGags = activeTraps(trackUsage.get('Trap'));
   const lureGags = trackUsage.get('Lure') ?? [];
   const orderedTracks = TRACK_ORDER.filter(
     (track) =>
@@ -150,8 +212,6 @@ export function calculateComboAccuracy(
       track !== 'Trap' &&
       track !== 'Toonup',
   );
-
-  let totalProb = 0;
 
   const recurse = (
     idx: number,
@@ -164,10 +224,7 @@ export function calculateComboAccuracy(
   ) => {
     if (prob === 0) return;
     if (idx >= orderedTracks.length) {
-      const totalDamage = calculateTotalDamage(hitGags, { lured: initialLured }).totalDamage;
-      if (totalDamage >= hp) {
-        totalProb += prob;
-      }
+      onLeaf(prob, calculateTotalDamage(hitGags, { lured: initialLured }).totalDamage);
       return;
     }
 
@@ -262,7 +319,6 @@ export function calculateComboAccuracy(
     1,
     [],
   );
-  return Number.isFinite(totalProb) ? totalProb : 0;
 }
 
 // Human-readable explanation of the KO probability calculation for a single target.
@@ -287,8 +343,8 @@ export function explainComboAccuracy(
     trackUsage.set(gag.track, [...(trackUsage.get(gag.track) ?? []), gag]);
   }
 
-  // Only one Trap can be active on a target; extra Trap gags are redundant.
-  const trapGags = (trackUsage.get('Trap') ?? []).slice(0, 1);
+  const placedTraps = trackUsage.get('Trap') ?? [];
+  const trapGags = activeTraps(placedTraps);
   const lureGags = trackUsage.get('Lure') ?? [];
 
   const trackExpByTrack = buildTrackExpMap(gags);
@@ -304,11 +360,12 @@ export function explainComboAccuracy(
   lines.push('- Same track + same target: all gags in that track either hit or miss together.');
   lines.push('- Stun: each hit from Throw/Squirt/Sound adds +25 accuracy (capped at +75). Trap activation adds +50.');
   lines.push('- Lured target: Throw/Squirt/Sound auto-hit; Drop auto-miss; first successful damage ends lure.');
-  lines.push('- Modeled attack rolls cap at 95%. The live game can exceed 95% using unpublished thresholds.');
+  lines.push('- Rolls past 95 use the soft cap: 110+ hits 96%, 130+ 97%, 155+ 98%, 185+ 99%, 220+ always.');
   for (const gag of gags.filter(({ isOrganic }) => isOrganic)) {
     lines.push(`- ${describeOrganicGag(gag)}`);
   }
   if (trapGags.length) lines.push('- Trap triggers only if Lure hits (Trap itself is not an accuracy roll).');
+  if (placedTraps.length > 1) lines.push('- Two Traps on one Cog cancel each other: no Trap damage, and Lure lures the Cog.');
   if ((options?.targetHpOverride ?? null) !== null) lines.push('- KO check uses Remaining HP override.');
 
   let totalProb = 0;
@@ -468,13 +525,17 @@ export function calculateLureComboBonus(lureGags: GagInfo[]) {
     grouped[gag.affectsNum].push(gag);
   }
 
+  // https://toontownrewritten.wiki/Lure: bonuses go by tier, not level.
+  // Tier 1 is $1 Bill and Small Magnet, tier 2 $5 Bill and Big Magnet,
+  // tier 3 $10 Bill, Hypno-goggles and Presentation.
+  const tier = (gag: GagInfo) => Math.min(3, Math.ceil(gag.level / 2));
   let bonus = 0;
   for (const group of Object.values(grouped)) {
     if (group.length <= 1) continue;
     const sorted = [...group].sort((a, b) => b.level - a.level);
     const highest = sorted[0];
     for (let i = 1; i < sorted.length; i++) {
-      const diff = Math.max(0, highest.level - sorted[i].level);
+      const diff = Math.max(0, tier(highest) - tier(sorted[i]));
       bonus += Math.max(10, 20 - diff * 5);
     }
   }
@@ -514,8 +575,11 @@ function getTrackGagDamage(
   // (and in our UI we generally avoid recommending Trap when "Already lured" is enabled).
   if (track.name === 'Trap') {
     if (cogStatus.lured) return [0, cogStatus];
-    // Set the cog status to trapped using the first trap gag, ignoring the rest
-    return [0, { ...cogStatus, trapGag: cogStatus.trapGag ?? gag }];
+    // Two Traps on one Cog cancel each other, so neither is set.
+    if (cogStatus.trapGag || cogStatus.trapConflict) {
+      return [0, { ...cogStatus, trapGag: undefined, trapConflict: true }];
+    }
+    return [0, { ...cogStatus, trapGag: gag }];
   }
 
   // Drop does no damage when the cog is lured

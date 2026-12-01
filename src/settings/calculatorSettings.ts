@@ -5,6 +5,7 @@ import {
   DEFAULT_GAG_CONSERVE_WEIGHTS,
   DEFAULT_SORT_MODE,
   DEFAULT_SORT_WEIGHTS,
+  DEFAULT_VALUE_GAG_WEIGHTS,
 } from '../utils/defaultSettings';
 import type {
   GagConserveWeights,
@@ -12,6 +13,13 @@ import type {
   SortWeights,
 } from '../utils/fillToKill';
 import type { OrganicTrack, ToonRestriction } from '../utils/toonTracks';
+import {
+  DEFAULT_VALUE_RANKING_COSTS,
+  type ValueRankingCosts,
+} from '../utils/valueRanking';
+
+/** Classic keeps the original sort modes and weights; 'value' is the New ranking. */
+export type ComboRanking = 'classic' | 'value';
 
 export type ExcludeLevels = {
   low1to3: boolean; // levels 1-3
@@ -55,6 +63,11 @@ export interface CalculatorSettings {
   conserveLevel7Gags: boolean;
   lureTracksMultiplierEnabled: boolean;
   lureTracksMultiplier: number;
+  /** Which kill-combo ranking is active. Classic uses the settings above unchanged. */
+  comboRanking: ComboRanking;
+  /** Per-gag weights for the New ranking, separate from the Classic gagConserveWeights. */
+  valueGagWeights: GagConserveWeights;
+  valueCosts: ValueRankingCosts;
 }
 
 export function defaultCalculatorSettings(): CalculatorSettings {
@@ -72,6 +85,9 @@ export function defaultCalculatorSettings(): CalculatorSettings {
     conserveLevel7Gags: false,
     lureTracksMultiplierEnabled: true,
     lureTracksMultiplier: 0.5,
+    comboRanking: 'classic',
+    valueGagWeights: { ...DEFAULT_VALUE_GAG_WEIGHTS },
+    valueCosts: { ...DEFAULT_VALUE_RANKING_COSTS },
   };
 }
 

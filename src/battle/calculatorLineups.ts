@@ -123,6 +123,7 @@ export function calculatorLineups(
         toons.map((toon) => settings.organicTracks?.[toon] ?? ''),
       maxResults: LINES_PER_COG,
       maxGenerated: 3000,
+      valueCosts: settings.valueCosts,
       toggles: { lureTrackMultiplier: settings.lureTrackMultiplier },
     };
     const lines = solveFillToKill(request).slice(0, LINES_PER_COG);

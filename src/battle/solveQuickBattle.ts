@@ -69,8 +69,12 @@ export const safeWeights = {
   exposure: 1,
   /** Each point of expected threat still standing after the turn. */
   linger: 0.5,
-  /** Share of a lured or remote-held Cog's threat that still counts. */
-  luredCarry: 0.4,
+  /**
+   * Share of a lured or remote-held Cog's threat that still counts. Raised from
+   * 0.4 with the soft accuracy cap: a third Lure now rolls 96%, and at 0.4 that
+   * made luring a full-HP Lv. 13 beat knocking it out.
+   */
+  luredCarry: 0.5,
   /** Missing a one-turn clear, scaled by the chance of missing it. */
   clear: 6,
   /** Each effective gag level spent (level × calculator conserve weight). */

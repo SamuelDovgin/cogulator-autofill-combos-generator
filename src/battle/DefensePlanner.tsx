@@ -147,9 +147,11 @@ export function DefensePlanner({
         </label>
       </div>
       <p className="quick-note">
-        Plans the rest of Defensive Strategy without touching the Boiler. Up to
-        2 Dance (healing) and 2 Joke (damage) remotes. Cogs should fall at the
-        end of the last round, not before, so no new Cogs join.
+        Plans the rest of Defensive Strategy without touching the Boiler, with
+        up to 2 Dance (healing) and 2 Joke (damage) remotes. Best case, every
+        Cog falls in the last round: new Cogs only join until Fired Up. A Cog
+        that falls earlier is fine if everyone picks fast the next round, before
+        its replacement walks in.
       </p>
 
       <details className="quick-breakdown" open={free.length < toons.length}>
@@ -217,6 +219,12 @@ export function DefensePlanner({
                   Round {round + index} of 3
                   {index === best.rounds.length - 1 && ' · then Fired Up'}
                 </strong>
+                {planned.pickFast && (
+                  <p className="quick-warning">
+                    Pick fast: a Cog fell last round, and its replacement joins
+                    only once it walks in.
+                  </p>
+                )}
                 <RoundActions round={planned} useSlotId />
                 <RoundOutcome
                   plan={best}
@@ -235,15 +243,15 @@ export function DefensePlanner({
           <div className="quick-metrics">
             <strong>
               {best.survivors.length
-                ? `Fired Up starts with ${best.survivors.map((id) => cogName(cogs, id)).join(', ')}`
-                : 'Every Cog falls; a new set may arrive'}
+                ? `Fired Up starts with ${best.survivors.map((id) => cogName(cogs, id)).join(', ')}. Sound or a Lv. 7 gag clears it while you hit the Boiler.`
+                : 'Every Cog falls as Fired Up starts, so no new Cogs join'}
             </strong>
             <span>
               {best.remotes.length} remotes · {best.stars}★
             </span>
             <span>
               {best.earlyFalls
-                ? `${best.earlyFalls} Cog${best.earlyFalls > 1 ? 's' : ''} fall early`
+                ? `${best.earlyFalls} early KO${best.earlyFalls > 1 ? 's' : ''}, pick fast after`
                 : 'No early KOs'}
             </span>
             {best.healing > 0 && (

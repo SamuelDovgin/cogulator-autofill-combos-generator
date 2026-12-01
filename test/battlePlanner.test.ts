@@ -249,9 +249,10 @@ describe('quick lineup planner', () => {
       state,
       state.toons.map((_, toon) => gag(toon, 'Elephant Trunk')),
     );
-    expect(result.clearChance).toBeCloseTo(0.95);
-    expect(result.koChances).toEqual([0.95, 0.95, 0.95, 0.95]);
-    expect(result.expectedKOs).toBeCloseTo(3.8);
+    // Elephant Trunk against Lv. 8 rolls 95 + 60 - 35 = 120, which the soft cap turns into 96%.
+    expect(result.clearChance).toBeCloseTo(0.96);
+    expect(result.koChances).toEqual([0.96, 0.96, 0.96, 0.96]);
+    expect(result.expectedKOs).toBeCloseTo(3.84);
   });
 
   it('escalates to the fewest Foghorns that clear four level-12 Cogs', () => {
@@ -275,7 +276,8 @@ describe('quick lineup planner', () => {
       { cogs, boiler, toons: Array.from({ length: 4 }, makeToon) },
       [gag(0, 'Foghorn')],
     );
-    expect(risky.retaliationChance).toBeCloseTo(0.95);
+    // Foghorn against Lv. 8 rolls 120, a 96% hit under the soft cap.
+    expect(risky.retaliationChance).toBeCloseTo(0.96);
     const result = solveQuickBattle({ cogs, boiler }, 'balanced', false);
     expect(result.recommended.retaliationChance).toBe(0);
     expect(result.recommended.expectedBossDamage).toBe(0);

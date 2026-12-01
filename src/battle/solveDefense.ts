@@ -1,5 +1,9 @@
 import type { GagTrack } from '../types';
-import { calculateCogHealth, getTargetDefense } from '../utils/calculatorUtils';
+import {
+  calculateCogHealth,
+  finalHitChance,
+  getTargetDefense,
+} from '../utils/calculatorUtils';
 import { type FillToKillOption, solveFillToKill } from '../utils/fillToKill';
 import { assignToons } from './calculatorLineups';
 import {
@@ -51,6 +55,8 @@ export interface DefenseRound {
   /** Alive Cogs that took no damage, which the Boiler can Promote. */
   untouched: number[];
   fallen: number[];
+  /** A Cog fell last round: pick fast so its replacement, still walking in, can't join this round. */
+  pickFast: boolean;
 }
 
 export interface DefensePlan {
@@ -83,16 +89,16 @@ export interface DefensePlans {
 
 /** Defense planner weights, in the same Laff-like points as Safe & save. */
 export const defenseWeights = {
-  /** A Cog that falls before Defensive ends: a new Cog joins and needs another remote. */
+  /** A Cog that falls before the last Defensive round: its replacement walks in and needs handling. */
   earlyFall: 30,
-  /** Added per Defensive round still to come after an early fall. */
+  /** Added per round the replacement fights after one fast-picked round keeps it out. */
   earlyFallPerRound: 30,
-  /** Every Cog down before Fired Up: a whole new set. */
+  /** An early fall that one fast-picked round fully covers, because Fired Up starts next. */
+  quickPick: 8,
+  /** Every Cog down before the last Defensive round: a whole new set walks in. */
   wipe: 200,
-  /** Nobody left when Fired Up starts: the next set arrives. */
-  emptyEnd: 40,
-  /** Each Cog beyond the one kept for Fired Up. */
-  extraSurvivor: 15,
+  /** Share of a leftover Cog's threat carried into Fired Up, where Sound or a Lv. 7 gag clears it. */
+  carry: 0.25,
   /** An alive Cog that takes no damage in a round, so the Boiler can Promote it. */
   promotion: 10,
   /** Each remote star spent. */
@@ -128,7 +134,7 @@ function* tierSets(count: number): Generator<RemoteTier[]> {
 }
 
 const hitChance = (accuracy: number, level: number) =>
-  Math.min(95, Math.max(5, accuracy + 60 + getTargetDefense(level))) / 100;
+  finalHitChance(accuracy + 60 + getTargetDefense(level)) / 100;
 
 /** Every set of remote picks the free Toons can place this round. */
 function remotePickSets(
@@ -180,6 +186,7 @@ function simulate(start: BattleState, schedule: Action[][]) {
       fallen: result.after.cogs.flatMap((cog) =>
         cog.hp === 0 && (before.get(cog.id) ?? 0) > 0 ? [cog.id] : [],
       ),
+      pickFast: (rounds[rounds.length - 1]?.fallen.length ?? 0) > 0,
       healing: result.healing,
     } as DefenseRound & { healing: number });
     state = result.after;
@@ -278,6 +285,7 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
           available.map((toon) => settings.organicTracks?.[toon] ?? ''),
         maxResults: 1,
         maxGenerated: 2000,
+        valueCosts: settings.valueCosts,
         toggles: { lureTrackMultiplier: settings.lureTrackMultiplier },
       });
       finisherCache.set(key, best);
@@ -343,10 +351,14 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
       const last = index === played.length - 1;
       if (!last) {
         earlyFalls += round.fallen.length;
+        // Picking fast the next round keeps the replacement out for that round.
+        const exposed = played.length - 2 - index;
         earlyCost +=
           round.fallen.length *
-          (defenseWeights.earlyFall +
-            defenseWeights.earlyFallPerRound * (played.length - 1 - index));
+          (exposed > 0
+            ? defenseWeights.earlyFall +
+              defenseWeights.earlyFallPerRound * exposed
+            : defenseWeights.quickPick);
         if (!round.cogs.some((cog) => cog.hp > 0)) wiped = true;
       }
       for (const id of round.attackers)
@@ -387,9 +399,7 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
     const score =
       earlyCost +
       (wiped ? defenseWeights.wipe : 0) +
-      (survivors.length ? 0 : defenseWeights.emptyEnd) +
-      Math.max(0, survivors.length - 1) * defenseWeights.extraSurvivor +
-      0.5 * carried +
+      defenseWeights.carry * carried +
       laffAtRisk +
       promotions * defenseWeights.promotion +
       stars * defenseWeights.star +
@@ -411,8 +421,12 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
     };
   };
 
-  // Adds tags and last-round finishers to a remote plan, leaving the lowest-level Cog standing.
-  const withGags = (placed: (RemotePick & { toon: number })[]) => {
+  // Adds gags to a remote plan: tags so the Boiler can't Promote a Cog, and,
+  // when finishing, last-round finishers so every Cog falls as Fired Up starts.
+  const withGags = (
+    placed: (RemotePick & { toon: number })[],
+    finish: boolean,
+  ) => {
     const schedule = remoteSchedule(placed);
     let state = start;
     for (let round = 0; round < rounds; round++) {
@@ -421,61 +435,57 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
       const projected = resolveRound(state, actions, false).after;
       const hpAfter = new Map(projected.cogs.map((cog) => [cog.id, cog.hp]));
       const alive = state.cogs.filter((cog) => cog.hp > 0);
+      const hit = new Set<number>();
       const use = (moves: Action[]) => {
-        for (const move of moves) actions[move.toon] = move;
+        for (const move of moves) {
+          actions[move.toon] = move;
+          if (move.kind === 'gag' && typeof move.target === 'number')
+            hit.add(move.target);
+        }
         available = available.filter(
           (toon) => !moves.some((move) => move.toon === toon),
         );
       };
-      if (round === rounds - 1) {
-        // Keep the lowest-level Cog that survives the remotes; finish the rest.
-        const keeper = alive
-          .filter((cog) => (hpAfter.get(cog.id) ?? 0) > 0)
-          .sort((a, b) => a.level - b.level || a.hp - b.hp)[0];
+      if (finish && round === rounds - 1) {
         const targets = alive
-          .filter((cog) => cog !== keeper && (hpAfter.get(cog.id) ?? 0) > 0)
+          .filter((cog) => (hpAfter.get(cog.id) ?? 0) > 0)
           .sort((a, b) => threatWeight(b.level) - threatWeight(a.level));
         for (const cog of targets) {
           if (!available.length) break;
           const moves = finisher(cog, hpAfter.get(cog.id) ?? 0, available);
           if (moves) use(moves);
         }
-        if (
-          keeper &&
-          available.length &&
-          hpAfter.get(keeper.id) === keeper.hp
-        ) {
-          const move = tag(keeper, available);
-          if (move) use([move]);
-        }
-      } else {
-        for (const cog of alive) {
-          if (!available.length) break;
-          if (hpAfter.get(cog.id) !== cog.hp) continue;
-          const move = tag(cog, available);
-          if (move) use([move]);
-        }
+      }
+      for (const cog of alive) {
+        if (!available.length) break;
+        if (hit.has(cog.id) || hpAfter.get(cog.id) !== cog.hp) continue;
+        const move = tag(cog, available);
+        if (move) use([move]);
       }
       state = resolveRound(state, actions).after;
     }
     return evaluate(placed, schedule);
   };
 
+  // Clearing every Cog as Fired Up starts is ideal, but leftovers are fine too.
+  const plan = (placed: (RemotePick & { toon: number })[]) => {
+    const cleared = withGags(placed, true);
+    const left = withGags(placed, false);
+    return cleared.score <= left.score ? cleared : left;
+  };
+
   const candidates = pickSets.map((picks) => {
     const placed = placements(picks);
     return { picks, placed, plan: evaluate(placed, remoteSchedule(placed)) };
   });
-  if (!candidates.length) {
-    const placed = placements([]);
-    return { best: withGags(placed) };
-  }
+  if (!candidates.length) return { best: plan(placements([])) };
   const shortlist = [...candidates]
     .sort((a, b) => a.plan.score - b.plan.score)
     .slice(0, SHORTLIST);
   const myChoice = free.length === 1;
   const planned = (myChoice ? candidates : shortlist).map((candidate) => ({
     ...candidate,
-    plan: withGags(candidate.placed),
+    plan: plan(candidate.placed),
   }));
   planned.sort((a, b) => a.plan.score - b.plan.score);
   return {

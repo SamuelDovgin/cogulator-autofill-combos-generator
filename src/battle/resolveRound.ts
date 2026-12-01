@@ -2,6 +2,7 @@ import type { GagInfo, GagTrack } from '../types';
 import {
   calculateCogHealth,
   calculateLureComboBonus,
+  finalHitChance,
   getGagAccuracy,
   getGagDmg,
   getTargetDefense,
@@ -55,9 +56,7 @@ function strike(cog: CogState, damage: number) {
 }
 
 function chance(base: number, level: number, bonus: number) {
-  return (
-    Math.min(95, Math.max(5, base + 60 + getTargetDefense(level) + bonus)) / 100
-  );
+  return finalHitChance(base + 60 + getTargetDefense(level) + bonus) / 100;
 }
 
 export function resolveRound(
@@ -117,9 +116,12 @@ export function resolveRound(
     }
   }
 
+  // Two Traps on one Cog cancel each other, including a Trap already set.
+  const trapSetBy = new Map<number, Action>();
+  const trapConflicts = new Set<number>();
   for (const { action, gag } of gags) {
     if (gag.track === 'Toonup') {
-      const odds = Math.min(95, gag.accuracy + 30) / 100;
+      const odds = finalHitChance(gag.accuracy + 30) / 100;
       if (roll && !roll(odds)) continue;
       const allies = toons.flatMap((_, toon) =>
         toon !== action.toon ? [toon] : [],
@@ -139,20 +141,28 @@ export function resolveRound(
       }
     }
     if (gag.track !== 'Trap') continue;
-    let placed = false;
-    for (const cog of cogs) {
-      if (
-        cog.hp &&
+    const reached = cogs.filter(
+      (cog) =>
+        cog.hp > 0 &&
         !cog.lure &&
-        cog.trap === undefined &&
-        (gag.affectsNum === 'All' || action.target === cog.id)
-      ) {
-        cog.trap = action.gag * 2 + Number(!!gag.isOrganic);
-        placed = true;
+        (gag.affectsNum === 'All' || action.target === cog.id),
+    );
+    const trapped = (cog: CogState) =>
+      cog.trap !== undefined || trapConflicts.has(cog.id);
+    // A group Trap that meets any Trap cancels every Trap it reaches.
+    const clash = gag.affectsNum === 'All' && reached.some(trapped);
+    for (const cog of reached) {
+      if (clash || trapped(cog)) {
+        cog.trap = undefined;
+        trapConflicts.add(cog.id);
+        trapSetBy.delete(cog.id);
+        continue;
       }
+      cog.trap = action.gag * 2 + Number(!!gag.isOrganic);
+      trapSetBy.set(cog.id, action);
     }
-    if (placed) useful++;
   }
+  useful += new Set(trapSetBy.values()).size;
 
   for (const track of roundTracks) {
     const hits = gags.filter(({ gag }) => gag.track === track);

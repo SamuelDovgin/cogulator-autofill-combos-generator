@@ -56,7 +56,7 @@ Where:
 
 | Cap Type | Value | Notes |
 |----------|-------|-------|
-| Maximum | 95% | No gag can exceed 95% accuracy |
+| Soft cap | 95%+ | Since v4.3.3: 95–109 hits 95%, 110–129 96%, 130–154 97%, 155–184 98%, 185–219 99%, 220+ always ([TTR wiki](https://toontownrewritten.wiki/Accuracy); TTR hasn't published the thresholds) |
 | Minimum | 5% | Global floor for all gags |
 | Drop on Lured | 0% | Drop always misses on lured targets |
 
@@ -129,7 +129,7 @@ When multiple gags of the same track target the same Cog, they share ONE accurac
 **Organic Bonus:** +10% damage (standard)
 
 **Trap Rules:**
-- Only ONE trap per target (extra traps are redundant)
+- Two Traps on one Cog cancel each other: neither deals damage, and Lure then lures the Cog normally
 - Trap placement does NOT grant stun bonus (v4.0.0)
 - Trap activates when Lure successfully hits
 - Trap activation grants +50% stun bonus (v4.0.5)
@@ -147,7 +147,7 @@ When multiple gags of the same track target the same Cog, they share ONE accurac
 | Big Magnet | 4 | 65% | 3 | All | v4.0.0 (was 60%) |
 | $10 Bill | 5 | 80% | 4 | Single | v4.0.0 (was 70%) |
 | Hypno Goggles | 6 | 75% | 4 | All | v4.0.0 (was 70%) |
-| Presentation | 7 | 90% | 15 | All | v4.0.0 (was 95%) |
+| Presentation | 7 | 90% | 8 | All | v4.0.0 (was 95%); rounds cut from 15 to 8 in v3.0.0 |
 
 **Organic Bonus:** +10% base accuracy shift (not additive during calculation) (v4.0.0)
 
@@ -157,9 +157,11 @@ When multiple gags of the same track target the same Cog, they share ONE accurac
 |------------|--------|-----------|--------------|
 | Trap Bonus | +10% | Target has trap placed | v4.0.0 |
 | Trap Stacking | +5% per extra trap | When using group Lure on multiple trapped targets | v4.0.5 |
-| Lure Combo (same level) | +20% | Multiple lures of same type and level | v4.0.0 |
-| Lure Combo (1 level diff) | +15% | Multiple lures of same type, 1 level apart | v4.0.0 |
-| Lure Combo (2+ level diff) | +10% | Multiple lures of same type, 2+ levels apart | v4.0.0 |
+| Lure Combo (same tier) | +20% | Each extra lure of the same type and tier as the highest | v4.0.0 |
+| Lure Combo (one tier lower) | +15% | Each extra lure of the same type, one tier lower | v4.0.0 |
+| Lure Combo (two tiers lower) | +10% | Each extra lure of the same type, two tiers lower | v4.0.0 |
+
+Tiers: $1 Bill and Small Magnet are tier 1, $5 Bill and Big Magnet tier 2, $10 Bill, Hypno Goggles and Presentation tier 3 ([TTR wiki](https://toontownrewritten.wiki/Lure)).
 
 **Multi-Lure Rules (v4.0.0):**
 - Higher-level Lure gags override the base accuracy of lower-level Lure gags
@@ -186,7 +188,7 @@ When multiple gags of the same track target the same Cog, they share ONE accurac
 **Carrying Capacity:** Reduced in v4.0.0 (same as Trap's pre-v3.0.0 capacity)
 
 **Sound on Lured Targets:**
-- Sound hits lured targets (auto-hit)
+- Sound auto-hits only when every Cog on the field is lured; otherwise it rolls against the highest un-lured Cog's defense (the single-Cog calculator assumes that Cog is alone)
 - Sound does NOT receive lure bonus damage
 - First Sound hit ends lure status
 
@@ -295,7 +297,7 @@ totalDamage = baseDamage + groupBonus + lureBonus
 | 9 | 110 | (9+1) * (9+2) = 110 |
 | 10 | 132 | (10+1) * (10+2) = 132 |
 | 11 | 156 | (11+1) * (11+2) = 156 |
-| 12+ | (L+1)*(L+2)+14 | Level 12: 182, Level 13: 196, etc. |
+| 12+ | (L+1)*(L+2)+14 | Level 12: 196, Level 13: 224, etc. |
 
 ---
 
@@ -306,8 +308,8 @@ totalDamage = baseDamage + groupBonus + lureBonus
 | 1 | -2 |
 | 2 | -5 |
 | 3 | -10 |
-| 4 | -12 |
-| 5 | -15 |
+| 4 | -12 (rank 1 Cogs) / -15 (others) |
+| 5 | -15 (rank 1 Cogs) / -20 (others) |
 | 6 | -25 |
 | 7 | -30 |
 | 8 | -35 |
@@ -315,8 +317,10 @@ totalDamage = baseDamage + groupBonus + lureBonus
 | 10 | -45 |
 | 11 | -50 |
 | 12 | -55 |
-| 13-19 | -60 |
-| 20 | -65 |
+| 13-15 | -60 |
+| 16-20 | -65 |
+
+The calculator uses -12 and -15 for Lv. 4 and 5 because it doesn't know a Cog's rank; Field Office Cogs start at Lv. 7.
 
 ---
 
@@ -346,7 +350,7 @@ All organic bonuses are calculated with **rounding UP** (ceil) since v4.0.0.
 |-------|------------------------|
 | Throw | Auto-hit (100%), +50% lure bonus, ends lure |
 | Squirt | Auto-hit (100%), +50% lure bonus, ends lure |
-| Sound | Auto-hit (100%), NO lure bonus, ends lure |
+| Sound | Auto-hit (100%) only if every Cog is lured, NO lure bonus, ends lure |
 | Drop | Auto-miss (0%), cannot hit lured targets |
 | Lure | No-op if target already lured |
 | Trap | Cannot be placed on lured targets |
@@ -442,7 +446,8 @@ Example: Group Lure on 4 trapped Cogs = +10% + (3 * 5%) = +25% total trap bonus
 
 ### Accuracy Formula
 ```
-atkAcc = min(95, max(5, propAcc + trackExp + defense + stunBonus + bonuses))
+atkAcc = propAcc + trackExp + defense + stunBonus + bonuses
+hit chance = softCap(max(5, atkAcc))   // 95 up to 109, then 96/97/98/99, 100 from 220
 ```
 
 ### Key Rules

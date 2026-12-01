@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { GAGS } from '../data/gagsInfo';
 import type { ExcludeLevels } from '../settings/calculatorSettings';
 import type { GagInfo, GagTrack as GagTrackName } from '../types';
-import type { FillToKillOption, FillToKillRequest, ToonRestriction, SortMode, SortWeights, GagConserveWeights } from '../utils/fillToKillOptionsWorker';
+import type { FillToKillOption, FillToKillRequest, ToonRestriction, RankingMode, SortWeights, GagConserveWeights } from '../utils/fillToKillOptionsWorker';
 import type { OrganicTrack } from '../utils/toonTracks';
+import type { ValueRankingCosts } from '../utils/valueRanking';
 
 // Keep searches available when an open tab outlives its deployment.
 import FillToKillWorker from '../utils/fillToKillOptionsWorker?worker&inline';
@@ -19,9 +20,11 @@ type ComputeArgs = {
   maxToons: 1 | 2 | 3 | 4;
   excludeLevels: ExcludeLevels;
   enabledTracks: Record<GagTrackName, boolean>;
-  sortMode: SortMode;
+  // 'value' runs the New ranking; gagConserveWeights is then its own weight table.
+  sortMode: RankingMode;
   sortWeights: SortWeights;
   gagConserveWeights: GagConserveWeights;
+  valueCosts?: ValueRankingCosts;
   lureTrackMultiplier?: number;
   preferAccuracy: boolean; // back-compat (ignored when sortMode='weighted')
   hideOverkillAdditions: boolean;
@@ -122,6 +125,7 @@ export function useFillToKillOptions() {
       sortMode,
       sortWeights,
       gagConserveWeights,
+      valueCosts,
       preferAccuracy,
       hideOverkillAdditions,
       conserveLevel7Gags,
@@ -146,6 +150,7 @@ export function useFillToKillOptions() {
         sortMode,
         sortWeights,
         gagConserveWeights,
+        ...(sortMode === 'value' ? { valueCosts } : {}),
         toonRestrictions,
         organicTracks,
         conserveLevel7Gags,

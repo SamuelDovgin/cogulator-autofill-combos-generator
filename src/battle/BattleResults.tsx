@@ -198,7 +198,7 @@ function RoundCard({
           {plannedHits < 100 && (
             <div
               className="battle-round-odds"
-              title="Estimate that the rolls used in this projection all land. The live game can exceed 95% per roll."
+              title="Estimate that the rolls used in this projection all land. Strong rolls can pass 95% under the soft cap."
             >
               Estimated hit sequence <strong>{plannedHits}%</strong>
             </div>
