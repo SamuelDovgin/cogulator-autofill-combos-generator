@@ -118,6 +118,11 @@ export const communityBattleSources = {
     description:
       'Base accuracy, track experience, defense, stun, and the community soft-cap table.',
   },
+  toonUp: {
+    label: 'Toon-Up',
+    href: `${wikiUrl}/Toon-Up`,
+    description: 'Healing values, full-heal accuracy, and partial healing.',
+  },
   lure: {
     label: 'Lure',
     href: `${wikiUrl}/Lure`,
@@ -201,15 +206,16 @@ export const battleRuleTopics: Topic[] = [
         title: 'Same-track rolls and multi-Cog attacks',
         text: [
           'Same-track gags on one Cog share a roll. Different single-target Cogs can have different outcomes. Cogulator models an area track as one event across eligible Cogs and uses the lowest calculated odds among those targets.',
-          'In the live game, Sound and level 7 Throw and Squirt can benefit from the proportion of Cogs that are lured or remote-controlled in a mixed lineup. Cogulator’s multi-Cog estimate uses the shared-roll model above. The single-Cog calculator treats the selected target as the entire lineup.',
+          'In a mixed lineup, live Sound and level 7 Throw and Squirt get bonus points equal to 100 × the fraction of Cogs that are lured or remote-controlled. Cogulator omits that bonus. For example, Foghorn against two level 16 Cogs with one lured shows 90% in New rules. The documented formula gives 97%.',
         ],
         sources: ['sharedRolls', 'mixedLevels', 'accuracy'],
       },
       {
         title: 'Stun and previous hits',
         text: [
-          'Each successful Sound, Throw, or Squirt gag adds 25 points to later hit rolls on that target. A sprung Trap adds 50. Three ordinary hits, or one sprung Trap and one ordinary hit, reach the 75-point stun cap. Stun resets each round. Drop goes last.',
-          'Cogulator tracks hit and miss branches separately, so a miss contributes zero stun to that branch. Successful Lure, Trap placement, Toon-Up, Doodle tricks, and reward use add zero stun.',
+          'Cogulator adds 25 points per successful Sound, Throw, or Squirt gag and 50 per sprung Trap to later rolls on that target, up to 75. Stun resets each round. Drop goes last.',
+          'In live play, a prior hit from a different track can also grant stun across targets when either attack targets the group. The Battle Planner tracks stun per Cog, so a Birthday Cake hitting one Cog does not boost its estimated chance for Geyser against the rest of the lineup.',
+          'A miss contributes zero stun. Successful Lure, Trap placement, Toon-Up, Doodle tricks, and reward use also add zero stun.',
         ],
         sources: ['gagRebalance', 'balanceDetails', 'trapStun', 'accuracy'],
       },
@@ -217,9 +223,16 @@ export const battleRuleTopics: Topic[] = [
         title: 'Toon-Up, SOS cards, and accuracy effects',
         text: [
           'The planner rolls each Toon-Up using base accuracy + 30 and the selected cap. Healing is limited by missing Laff, and group healing is divided among the other Toons. Toon-Up contributes zero damage and zero stun.',
+          'A missed Toon-Up still heals 20% of its normal amount in live play, rounded up. The planner counts zero healing for a miss.',
           'Toons Hit grants +75 points to gag accuracy and can contribute to the New soft cap in live play. Cogs Miss applies −75 points to Cog attacks. Cogulator has no input for either effect.',
         ],
-        sources: ['fieldOfficeBalance', 'gagRebalance', 'softCap', 'accuracy'],
+        sources: [
+          'toonUp',
+          'fieldOfficeBalance',
+          'gagRebalance',
+          'softCap',
+          'accuracy',
+        ],
       },
     ],
   },
@@ -261,7 +274,7 @@ export const battleRuleTopics: Topic[] = [
         title: 'Two Traps on one Cog and Railroad',
         text: [
           'Classic keeps the first Trap. New cancels conflicting placements, so the Cog can be lured normally. The calculator treats all selected Traps as aimed at one Cog.',
-          'The live release notes describe a special case for a lone Railroad placed on a later turn: it can override previously placed traps. The planner uses its selected Trap conflict rules for that situation.',
+          'In live play, a lone Railroad on a later turn can replace previously placed Traps. The planner misses that exception. With an earlier TNT on the Cog, Classic keeps the TNT and New clears both Traps.',
         ],
         sources: ['trap', 'fieldOffices'],
       },
