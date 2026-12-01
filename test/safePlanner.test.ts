@@ -144,6 +144,29 @@ describe('Safe & save strategy', () => {
     ).toHaveLength(1);
   });
 
+  it('clears four Lv. 10 Cogs with 3 Elephant Trunks and a Foghorn once Lv. 6 Sound is allowed', () => {
+    const solve = (level6ByTrack: Record<string, boolean>) =>
+      solveQuickBattle(
+        { cogs: lineup(10, 10, 10, 10) },
+        'safe',
+        false,
+        settingsWith({
+          excludeLevels: { low1to3: true, level7: true, level6ByTrack },
+        }),
+      ).recommended;
+    const defaults = solve({ Lure: true, Sound: true, Throw: true, Squirt: true });
+    expect(gagsIn(defaults).some(({ gag }) => gag.name === 'Foghorn')).toBe(
+      false,
+    );
+    const soundAllowed = solve({ Lure: true, Throw: true, Squirt: true });
+    expect(
+      gagsIn(soundAllowed)
+        .map(({ gag }) => gag.name)
+        .sort(),
+    ).toEqual(['Elephant Trunk', 'Elephant Trunk', 'Elephant Trunk', 'Foghorn']);
+    expect(soundAllowed.clearChance).toBeGreaterThanOrEqual(0.9);
+  });
+
   it('saves Lv. 6 Sound, Throw and Squirt for the Boiler even when the calculator allows them', () => {
     const settings = settingsWith({
       excludeLevels: { low1to3: true, level7: true, level6ByTrack: {} },

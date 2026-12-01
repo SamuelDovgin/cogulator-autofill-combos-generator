@@ -75,6 +75,12 @@
       min-height: calc(100vh / 0.67);
       zoom: 0.67;
     }
+
+    /* The Battle Planner's copy of the calculator header, at the same scale. */
+    .app-top-scale {
+      width: calc(100% / 0.67);
+      zoom: 0.67;
+    }
   }
 
   @font-face {

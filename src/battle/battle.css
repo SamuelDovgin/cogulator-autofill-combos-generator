@@ -25,6 +25,13 @@
   margin: auto;
 }
 
+/* Sits under the shared calculator header, so it takes the calculator's page colour. */
+.battle-page.quick-page {
+  min-height: 0;
+  background: #020618;
+  padding-top: 24px;
+}
+
 .battle-hero {
   position: relative;
   isolation: isolate;
@@ -906,4 +913,61 @@
 
 .quick-stale p {
   margin-bottom: 6px;
+}
+
+/* Defense remotes: the Boiler's Defensive Strategy planner. */
+.quick-defense {
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid var(--battle-orange);
+  border-radius: 10px;
+  background: var(--battle-inset);
+}
+.quick-defense-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.quick-defense-header h3 {
+  color: var(--battle-orange);
+  font-size: 16px;
+  font-weight: 750;
+}
+.quick-defense-toons {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.quick-defense-toon {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.quick-defense-pick {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #45365c;
+  font-size: 14px;
+}
+.quick-defense-rounds {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.quick-defense-rounds > li {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--battle-line);
+}
+.quick-defense-rounds > li > strong {
+  font-size: 14px;
 }

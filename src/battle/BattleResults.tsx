@@ -62,7 +62,7 @@ export function RoundActions({
   round,
   useSlotId,
 }: {
-  round: BattleRound;
+  round: Pick<BattleRound, 'actions' | 'before'>;
   useSlotId?: boolean;
 }) {
   const boss = round.before.boiler;

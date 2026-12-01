@@ -1,5 +1,7 @@
-import { type ReactNode, useId, useRef } from 'react';
+import type { Department } from '../utils/buildingPromotion';
+import { BuildingPromotionRates } from './BuildingPromotionRates';
 import { GuideDialog } from './GuideDialog';
+import { GuidePopover } from './GuidePopover';
 
 interface Supervisor {
   name: string;
@@ -7,9 +9,17 @@ interface Supervisor {
   tips: { action: string; detail: string }[];
 }
 
-const facilities = [
+const facilities: {
+  name: string;
+  department: Department;
+  reward: string;
+  source: string;
+  supervisor: Supervisor;
+  runs: { name: string; payout: [number, number]; minutes: number }[];
+}[] = [
   {
     name: 'Sellbot Factory',
+    department: 'sellbot',
     reward: 'Merits',
     source: 'https://toontownrewritten.wiki/Sellbot_Factory#Merits',
     supervisor: {
@@ -37,6 +47,7 @@ const facilities = [
   },
   {
     name: 'Cashbot Mints',
+    department: 'cashbot',
     reward: 'Cogbucks',
     source: 'https://toontownrewritten.wiki/Cashbot_Mints#Cogbucks',
     supervisor: {
@@ -62,6 +73,7 @@ const facilities = [
   },
   {
     name: 'Lawbot DA Offices',
+    department: 'lawbot',
     reward: 'Jury Notices',
     source: 'https://toontownrewritten.wiki/Lawbot_DA_Offices#Jury_Notices',
     supervisor: {
@@ -87,6 +99,7 @@ const facilities = [
   },
   {
     name: 'Bossbot Golf Courses',
+    department: 'bossbot',
     reward: 'Stock Options',
     source: 'https://toontownrewritten.wiki/Bossbot_Golf_Courses#Stock_Options',
     supervisor: {
@@ -119,63 +132,6 @@ const fieldOfficeMerits = [
   '1,650–2,400',
   '≈2,700',
 ];
-
-function GuidePopover({
-  label,
-  accessibleLabel,
-  children,
-}: {
-  label: string;
-  accessibleLabel?: string;
-  children: ReactNode;
-}) {
-  const id = useId();
-  const panel = useRef<HTMLDivElement>(null);
-  const preview = useRef(false);
-
-  return (
-    <div
-      className="shrink-0"
-      onPointerLeave={() => {
-        if (preview.current) panel.current?.hidePopover();
-      }}
-    >
-      <button
-        type="button"
-        popoverTarget={id}
-        aria-label={accessibleLabel}
-        onPointerEnter={({ pointerType, currentTarget }) => {
-          if (
-            pointerType !== 'mouse' ||
-            panel.current?.matches(':popover-open')
-          )
-            return;
-          currentTarget.click();
-          preview.current = panel.current?.matches(':popover-open') ?? false;
-        }}
-        onClick={(event) => {
-          if (!preview.current) return;
-          event.preventDefault();
-          preview.current = false;
-        }}
-        className="min-h-7 rounded-md border border-amber-400/35 bg-amber-400/10 px-2 text-xs font-semibold whitespace-nowrap text-amber-100 hover:bg-amber-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
-      >
-        {label}
-      </button>
-      <div
-        ref={panel}
-        id={id}
-        popover="auto"
-        onBeforeToggle={(event) => {
-          if (event.newState === 'closed') preview.current = false;
-        }}
-        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(18rem,calc(100vw-5rem))] justify-self-end overflow-y-auto rounded-xl border border-amber-400/35 bg-slate-900 p-3 text-xs leading-relaxed text-slate-200 shadow-2xl [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block] supports-[position-area:block-end]:inset-auto supports-[position-area:block-end]:m-0"
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
 
 function SupervisorTips({ supervisor }: { supervisor: Supervisor }) {
   return (
@@ -256,69 +212,77 @@ export function FacilityPromotionGuide() {
       </p>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        {facilities.map(({ name, reward, source, supervisor, runs }) => (
-          <section
-            key={name}
-            className="rounded-xl border border-slate-700 bg-slate-800/45 p-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-white">
-                <a
-                  href={source}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={`${reward} payouts on the Toontown Rewritten Wiki`}
-                  className="underline decoration-slate-500 underline-offset-2 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-                >
-                  {name}
-                </a>
-              </h3>
-              <SupervisorTips supervisor={supervisor} />
-            </div>
-            <table className="mt-2 w-full text-sm">
-              <caption className="sr-only">{reward} by route</caption>
-              <thead className="text-xs text-slate-300">
-                <tr>
-                  <th scope="col" className="pb-1 text-left font-medium">
-                    Run
-                  </th>
-                  <th
-                    scope="col"
-                    className="pb-1 pl-2 text-right font-medium whitespace-nowrap"
-                  >
-                    Per run
-                  </th>
-                  <th
-                    scope="col"
-                    className="pb-1 pl-2 text-right font-medium whitespace-nowrap"
-                  >
-                    Per min
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {runs.map(({ name: run, payout: [low, high], minutes }) => (
-                  <tr key={run} className="border-t border-slate-700">
-                    <th scope="row" className="py-1 text-left font-normal">
-                      {run}
-                    </th>
-                    <td className="py-1 pl-2 text-right font-semibold whitespace-nowrap text-amber-200 tabular-nums">
-                      {formatPoints(low)}–{formatPoints(high)}
-                    </td>
-                    <td
-                      className="py-1 pl-2 text-right"
-                      title={`Assumes a ${minutes}-minute run`}
+        {facilities.map(
+          ({ name, department, reward, source, supervisor, runs }) => (
+            <section
+              key={name}
+              className="rounded-xl border border-slate-700 bg-slate-800/45 p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <h3 className="font-bold text-white">
+                    <a
+                      href={source}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`${reward} payouts on the Toontown Rewritten Wiki`}
+                      className="underline decoration-slate-500 underline-offset-2 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
                     >
-                      <span className="rounded bg-cyan-300/10 px-1.5 py-0.5 font-semibold text-cyan-200 tabular-nums">
-                        {Math.round((low + high) / (2 * minutes))}
-                      </span>
-                    </td>
+                      {name}
+                    </a>
+                  </h3>
+                  <BuildingPromotionRates
+                    department={department}
+                    reward={reward}
+                  />
+                </div>
+                <SupervisorTips supervisor={supervisor} />
+              </div>
+              <table className="mt-2 w-full text-sm">
+                <caption className="sr-only">{reward} by route</caption>
+                <thead className="text-xs text-slate-300">
+                  <tr>
+                    <th scope="col" className="pb-1 text-left font-medium">
+                      Run
+                    </th>
+                    <th
+                      scope="col"
+                      className="pb-1 pl-2 text-right font-medium whitespace-nowrap"
+                    >
+                      Per run
+                    </th>
+                    <th
+                      scope="col"
+                      className="pb-1 pl-2 text-right font-medium whitespace-nowrap"
+                    >
+                      Per min
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        ))}
+                </thead>
+                <tbody>
+                  {runs.map(({ name: run, payout: [low, high], minutes }) => (
+                    <tr key={run} className="border-t border-slate-700">
+                      <th scope="row" className="py-1 text-left font-normal">
+                        {run}
+                      </th>
+                      <td className="py-1 pl-2 text-right font-semibold whitespace-nowrap text-amber-200 tabular-nums">
+                        {formatPoints(low)}–{formatPoints(high)}
+                      </td>
+                      <td
+                        className="py-1 pl-2 text-right"
+                        title={`Assumes a ${minutes}-minute run`}
+                      >
+                        <span className="rounded bg-cyan-300/10 px-1.5 py-0.5 font-semibold text-cyan-200 tabular-nums">
+                          {Math.round((low + high) / (2 * minutes))}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ),
+        )}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 sm:flex-nowrap">

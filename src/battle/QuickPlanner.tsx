@@ -1,12 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { BoilerLaffGuide } from '../components/BoilerLaffGuide';
-import { FacilityPromotionGuide } from '../components/FacilityPromotionGuide';
-import { PlannerToggle } from '../components/PlannerToggle';
-import {
-  updateCalculatorSettings,
-  useCalculatorSettings,
-} from '../settings/calculatorSettings';
+import { Header } from '../components/Header';
+import { TeamSettingsPanel } from '../components/TeamSettingsPanel';
+import { useCalculatorSettings } from '../settings/calculatorSettings';
 import { RoundActions } from './BattleResults';
+import { DefensePlanner } from './DefensePlanner';
 import {
   boilerHealth,
   makeCog,
@@ -202,10 +199,6 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
     [calculatorSettings],
   );
   const allowLevel7 = !calculatorSettings.excludeLevels.level7;
-  const setAllowLevel7 = (allowed: boolean) =>
-    updateCalculatorSettings({
-      excludeLevels: { ...calculatorSettings.excludeLevels, level7: !allowed },
-    });
   const [advancedBoard, setAdvancedBoard] = useState<Board>();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -338,525 +331,527 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
     if (boiler) save({ ...lineup, boiler: { ...boiler, ...patch } });
   }
 
+  // The gag-only recommendation. During Defensive Strategy it sits under the remote plan.
+  const summary = (
+    <div className="quick-summary" aria-live="polite" aria-busy={pending}>
+      {unknownHP && (
+        <p className="quick-note">Survivor HP unknown · planning at full HP</p>
+      )}
+      {error ? (
+        <div className="quick-empty">
+          The planner could not calculate this lineup.{' '}
+          <button className="quick-button" type="button" onClick={retry}>
+            Retry
+          </button>
+        </div>
+      ) : pending ? (
+        <div className="quick-empty">
+          <p>Calculating current lineup…</p>
+          {previousPlan && (
+            <div className="quick-stale">
+              <p>Previous lineup · outdated</p>
+              <RoundActions round={previousPlan.round} useSlotId />
+            </div>
+          )}
+        </div>
+      ) : plans ? (
+        <>
+          <div className="quick-recommendation">
+            <h3>
+              {plans.recommended.clearChance === 0
+                ? 'Best setup'
+                : 'Recommended'}
+            </h3>
+            {plans.recommended.clearChance !== null &&
+              plans.recommended.clearChance > 0 &&
+              plans.recommended.clearChance < reliableClear && (
+                <p className="quick-note">Below the 80% clear target</p>
+              )}
+            <QuickPlanCard plan={plans.recommended} recovery={recovery} />
+          </div>
+          {plans.conserve && (
+            <details className="quick-alternative">
+              <summary>
+                Save Gags{' '}
+                <span>
+                  {plans.conserve.level6} Lv. 6 · {plans.conserve.level7} Lv. 7
+                </span>
+              </summary>
+              <QuickPlanCard plan={plans.conserve} recovery={recovery} />
+            </details>
+          )}
+          {plans.reliable && (
+            <details className="quick-alternative">
+              <summary>
+                Higher Reliability{' '}
+                <span>{percent(plans.reliable.clearChance ?? 0)} clear</span>
+              </summary>
+              <QuickPlanCard plan={plans.reliable} recovery={recovery} />
+            </details>
+          )}
+        </>
+      ) : (
+        <p className="quick-empty">
+          {recovery
+            ? 'Cog wave cleared.'
+            : 'Tap a level to get the first recommendation.'}
+        </p>
+      )}
+    </div>
+  );
+
   return (
-    <main
-      className="battle-page quick-page"
-      onKeyDown={(event) => {
-        if (
-          event.target instanceof HTMLElement &&
-          event.target.closest(
-            'input, select, textarea, dialog, [contenteditable], .quick-advanced',
+    <>
+      {/* Same header and team settings as the calculator, without the Cog level bar. */}
+      <div className="flex w-full justify-center overflow-visible bg-[#020618] text-white">
+        <div className="app-top-scale flex w-full flex-col">
+          <Header
+            title="Battle Planner"
+            tagline={`Experimental · ${settings.toons}-Toon lineup. Plan one turn against up to four Cogs with the calculator's settings.`}
+            planner
+            headingRef={heading}
+          />
+          <div className="mx-auto w-full max-w-[96rem] px-4 pt-6 sm:px-6">
+            <TeamSettingsPanel>
+              <div className="mt-3 text-xs text-slate-300/80">
+                Shared with the Combo Generator. Changes here apply to both
+                views.
+              </div>
+            </TeamSettingsPanel>
+          </div>
+        </div>
+      </div>
+      <main
+        className="battle-page quick-page"
+        onKeyDown={(event) => {
+          if (
+            event.target instanceof HTMLElement &&
+            event.target.closest(
+              'input, select, textarea, dialog, [contenteditable], .quick-advanced',
+            )
           )
-        )
-          return;
-        if (event.key === 'Escape') {
-          setSelected(undefined);
-          setFill(false);
-        }
-        if (event.key === 'Backspace' && undoLineup) {
-          event.preventDefault();
-          undo();
-        }
-      }}
-    >
-      <div className="battle-wrap">
-        <header className="quick-header max-sm:flex-col">
-          <div>
-            <h1 ref={heading} tabIndex={-1}>
-              Battle Planner
-            </h1>
-            <p>Experimental · Four-Toon lineup</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <BoilerLaffGuide />
-            <FacilityPromotionGuide />
-            <PlannerToggle active />
-          </div>
-        </header>
-
-        <div className="battle-layout quick-layout">
-          <section
-            className="battle-setup quick-setup"
-            aria-labelledby="quick-lineup-title"
-          >
-            <h2 id="quick-lineup-title">Cog lineup</h2>
-            <fieldset className="battle-encounter" aria-label="Encounter type">
-              <button
-                type="button"
-                aria-pressed={!boiler}
-                onClick={() => boiler && save({ ...lineup, boiler: undefined })}
+            return;
+          if (event.key === 'Escape') {
+            setSelected(undefined);
+            setFill(false);
+          }
+          if (event.key === 'Backspace' && undoLineup) {
+            event.preventDefault();
+            undo();
+          }
+        }}
+      >
+        <div className="battle-wrap">
+          <div className="battle-layout quick-layout">
+            <section
+              className="battle-setup quick-setup"
+              aria-labelledby="quick-lineup-title"
+            >
+              <h2 id="quick-lineup-title">Cog lineup</h2>
+              <fieldset
+                className="battle-encounter"
+                aria-label="Encounter type"
               >
-                Cog Wave
-              </button>
-              <button
-                type="button"
-                aria-pressed={!!boiler}
-                onClick={() =>
-                  !boiler && save({ ...lineup, boiler: { ...defaultBoiler } })
-                }
-              >
-                Boiler Active
-              </button>
-            </fieldset>
-
-            <div className="quick-slots">
-              {slotIndexes.map((index) => {
-                const level = slots[index];
-                return (
-                  <div className="quick-slot" key={index}>
-                    <button
-                      type="button"
-                      aria-label={`Cog ${index + 1}: ${level === null ? 'empty' : `level ${level}`}${level !== null && !active(index) ? ', out' : ''}`}
-                      aria-pressed={selected === index}
-                      onClick={() => {
-                        setFill(false);
-                        setSelected(selected === index ? undefined : index);
-                      }}
-                    >
-                      <span>Cog {index + 1}</span>
-                      <strong>
-                        {level === null
-                          ? '—'
-                          : active(index)
-                            ? `Lv. ${level}`
-                            : 'Out'}
-                      </strong>
-                    </button>
-                    {active(index) && (
-                      <button
-                        className="quick-remove"
-                        type="button"
-                        aria-label={`Remove Cog ${index + 1}`}
-                        onClick={() => removeCog(index)}
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="quick-palette-label">
-              <span>
-                {fill
-                  ? 'Choose one level for all four Cogs'
-                  : selected !== undefined
-                    ? `Choose a level for Cog ${selected + 1}`
-                    : filled
-                      ? 'Select a Cog to replace its level'
-                      : 'Tap a Cog level'}
-              </span>
-              <button
-                type="button"
-                className="quick-button"
-                aria-pressed={fill}
-                onClick={() => {
-                  setFill(!fill);
-                  setSelected(undefined);
-                }}
-              >
-                Fill ×4
-              </button>
-            </div>
-            <fieldset className="quick-palette" aria-label="Cog levels">
-              {levels.map((level) => (
                 <button
                   type="button"
-                  key={level}
-                  aria-label={`Level ${level}`}
-                  data-common={level >= 8 && level <= 15}
-                  disabled={!fill && selected === undefined && filled}
-                  onClick={() => editLevel(level)}
-                >
-                  {level}
-                </button>
-              ))}
-            </fieldset>
-            <div className="quick-toolbar">
-              <button
-                type="button"
-                className="quick-button"
-                disabled={!undoLineup}
-                onClick={undo}
-              >
-                Undo
-              </button>
-              <button
-                type="button"
-                className="quick-button"
-                disabled={!previous}
-                onClick={() => {
-                  if (previous)
-                    save({
-                      ...lineup,
-                      slots: [...previous],
-                      recovery: undefined,
-                    });
-                  setSelected(undefined);
-                  setFill(false);
-                }}
-              >
-                Repeat
-              </button>
-              <button
-                type="button"
-                className="quick-button quick-next"
-                onClick={nextWave}
-              >
-                Next Wave →
-              </button>
-            </div>
-
-            {boiler && (
-              <div className="quick-boiler">
-                <div className="battle-fields quick-boiler-fields">
-                  <label>
-                    <span>Office tier</span>
-                    <select
-                      value={boiler.tier}
-                      onChange={(event) => {
-                        const tier = Number(event.target.value) as OfficeTier;
-                        updateBoiler({
-                          tier,
-                          hp: boilerHealth[tier],
-                          phase:
-                            tier !== 4 && boiler.phase === 'Meltdown'
-                              ? 'Neutral'
-                              : boiler.phase,
-                        });
-                      }}
-                    >
-                      {[1, 2, 3, 4].map((tier) => (
-                        <option key={tier} value={tier}>
-                          {tier} star
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span>Boiler phase</span>
-                    <select
-                      value={boiler.phase}
-                      onChange={(event) =>
-                        updateBoiler({
-                          phase: event.target.value as BoilerPhase,
-                        })
-                      }
-                    >
-                      {phases
-                        .filter(
-                          (phase) => phase !== 'Meltdown' || boiler.tier === 4,
-                        )
-                        .map((phase) => (
-                          <option key={phase}>{phase}</option>
-                        ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span>Boiler HP left</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={boilerHealth[boiler.tier]}
-                      value={boiler.hp}
-                      onChange={(event) => {
-                        const hp = event.target.valueAsNumber;
-                        if (Number.isFinite(hp))
-                          updateBoiler({
-                            hp: Math.max(
-                              1,
-                              Math.min(
-                                boilerHealth[boiler.tier],
-                                Math.floor(hp),
-                              ),
-                            ),
-                          });
-                      }}
-                    />
-                  </label>
-                </div>
-                {boiler.phase === 'Defensive' && (
-                  <p className="quick-warning">
-                    Defensive phase. A hit that leaves the Boiler alive can
-                    trigger retaliation. Sound can hit the Boiler too.
-                  </p>
-                )}
-                {recovery && (
-                  <p className="quick-note">
-                    Check the current Boiler phase and HP before using the
-                    recovery plan.
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="quick-settings">
-              <label>
-                <span>Strategy</span>
-                <select
-                  value={strategy}
-                  onChange={(event) =>
-                    setStrategy(event.target.value as Strategy)
+                  aria-pressed={!boiler}
+                  onClick={() =>
+                    boiler && save({ ...lineup, boiler: undefined })
                   }
                 >
-                  {strategyOptions.map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="quick-check">
-                <input
-                  type="checkbox"
-                  checked={allowLevel7}
-                  onChange={(event) => setAllowLevel7(event.target.checked)}
-                />{' '}
-                Allow Lv. 7
-              </label>
-            </div>
-          </section>
+                  Cog Wave
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!!boiler}
+                  onClick={() =>
+                    !boiler && save({ ...lineup, boiler: { ...defaultBoiler } })
+                  }
+                >
+                  Boiler Active
+                </button>
+              </fieldset>
 
-          <section
-            className="battle-results quick-results"
-            aria-labelledby="quick-result-title"
-          >
-            <div className="battle-results-header">
-              <h2 id="quick-result-title">
-                {recovery ? 'Recovery · next turn' : 'This turn'}
-              </h2>
-              {recovery && (
+              <div className="quick-slots">
+                {slotIndexes.map((index) => {
+                  const level = slots[index];
+                  return (
+                    <div className="quick-slot" key={index}>
+                      <button
+                        type="button"
+                        aria-label={`Cog ${index + 1}: ${level === null ? 'empty' : `level ${level}`}${level !== null && !active(index) ? ', out' : ''}`}
+                        aria-pressed={selected === index}
+                        onClick={() => {
+                          setFill(false);
+                          setSelected(selected === index ? undefined : index);
+                        }}
+                      >
+                        <span>Cog {index + 1}</span>
+                        <strong>
+                          {level === null
+                            ? '—'
+                            : active(index)
+                              ? `Lv. ${level}`
+                              : 'Out'}
+                        </strong>
+                      </button>
+                      {active(index) && (
+                        <button
+                          className="quick-remove"
+                          type="button"
+                          aria-label={`Remove Cog ${index + 1}`}
+                          onClick={() => removeCog(index)}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="quick-palette-label">
+                <span>
+                  {fill
+                    ? 'Choose one level for all four Cogs'
+                    : selected !== undefined
+                      ? `Choose a level for Cog ${selected + 1}`
+                      : filled
+                        ? 'Select a Cog to replace its level'
+                        : 'Tap a Cog level'}
+                </span>
                 <button
                   type="button"
                   className="quick-button"
+                  aria-pressed={fill}
                   onClick={() => {
-                    save(recovery.before);
+                    setFill(!fill);
                     setSelected(undefined);
                   }}
                 >
-                  Undo recovery
+                  Fill ×4
                 </button>
-              )}
-            </div>
-            <div
-              className="quick-summary"
-              aria-live="polite"
-              aria-busy={pending}
-            >
-              {unknownHP && (
-                <p className="quick-note">
-                  Survivor HP unknown · planning at full HP
-                </p>
-              )}
-              {error ? (
-                <div className="quick-empty">
-                  The planner could not calculate this lineup.{' '}
+              </div>
+              <fieldset className="quick-palette" aria-label="Cog levels">
+                {levels.map((level) => (
                   <button
-                    className="quick-button"
                     type="button"
-                    onClick={retry}
+                    key={level}
+                    aria-label={`Level ${level}`}
+                    data-common={level >= 8 && level <= 15}
+                    disabled={!fill && selected === undefined && filled}
+                    onClick={() => editLevel(level)}
                   >
-                    Retry
+                    {level}
                   </button>
-                </div>
-              ) : pending ? (
-                <div className="quick-empty">
-                  <p>Calculating current lineup…</p>
-                  {previousPlan && (
-                    <div className="quick-stale">
-                      <p>Previous lineup · outdated</p>
-                      <RoundActions round={previousPlan.round} useSlotId />
-                    </div>
-                  )}
-                </div>
-              ) : plans ? (
-                <>
-                  <div className="quick-recommendation">
-                    <h3>
-                      {plans.recommended.clearChance === 0
-                        ? 'Best setup'
-                        : 'Recommended'}
-                    </h3>
-                    {plans.recommended.clearChance !== null &&
-                      plans.recommended.clearChance > 0 &&
-                      plans.recommended.clearChance < reliableClear && (
-                        <p className="quick-note">Below the 80% clear target</p>
-                      )}
-                    <QuickPlanCard
-                      plan={plans.recommended}
-                      recovery={recovery}
-                    />
-                  </div>
-                  {plans.conserve && (
-                    <details className="quick-alternative">
-                      <summary>
-                        Save Gags{' '}
-                        <span>
-                          {plans.conserve.level6} Lv. 6 ·{' '}
-                          {plans.conserve.level7} Lv. 7
-                        </span>
-                      </summary>
-                      <QuickPlanCard
-                        plan={plans.conserve}
-                        recovery={recovery}
-                      />
-                    </details>
-                  )}
-                  {plans.reliable && (
-                    <details className="quick-alternative">
-                      <summary>
-                        Higher Reliability{' '}
-                        <span>
-                          {percent(plans.reliable.clearChance ?? 0)} clear
-                        </span>
-                      </summary>
-                      <QuickPlanCard
-                        plan={plans.reliable}
-                        recovery={recovery}
-                      />
-                    </details>
-                  )}
-                </>
-              ) : (
-                <p className="quick-empty">
-                  {recovery
-                    ? 'Cog wave cleared.'
-                    : 'Tap a level to get the first recommendation.'}
-                </p>
-              )}
-            </div>
+                ))}
+              </fieldset>
+              <div className="quick-toolbar">
+                <button
+                  type="button"
+                  className="quick-button"
+                  disabled={!undoLineup}
+                  onClick={undo}
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  className="quick-button"
+                  disabled={!previous}
+                  onClick={() => {
+                    if (previous)
+                      save({
+                        ...lineup,
+                        slots: [...previous],
+                        recovery: undefined,
+                      });
+                    setSelected(undefined);
+                    setFill(false);
+                  }}
+                >
+                  Repeat
+                </button>
+                <button
+                  type="button"
+                  className="quick-button quick-next"
+                  onClick={nextWave}
+                >
+                  Next Wave →
+                </button>
+              </div>
 
-            {(recovery || (plans && board.cogs.length > 0)) && (
-              <div className="quick-recovery">
-                <p>
-                  {recovery
-                    ? 'Observed survivors'
-                    : 'After the turn, tap a surviving Cog'}
-                </p>
-                <div className="quick-toolbar">
-                  {slotIndexes.map(
-                    (index) =>
-                      slots[index] !== null && (
-                        <button
-                          className="quick-button"
-                          type="button"
-                          key={index}
-                          aria-label={`Cog ${index + 1} survived`}
-                          aria-pressed={
-                            recovery
-                              ? recovery.survivors.includes(index)
-                              : undefined
-                          }
-                          onClick={() => {
-                            const survivors = recovery?.survivors ?? [];
-                            observe(
-                              survivors.includes(index)
-                                ? survivors.filter((i) => i !== index)
-                                : [...survivors, index],
-                            );
-                          }}
-                        >
-                          Cog {index + 1}
-                        </button>
-                      ),
+              {boiler && (
+                <div className="quick-boiler">
+                  <div className="battle-fields quick-boiler-fields">
+                    <label>
+                      <span>Office tier</span>
+                      <select
+                        value={boiler.tier}
+                        onChange={(event) => {
+                          const tier = Number(event.target.value) as OfficeTier;
+                          updateBoiler({
+                            tier,
+                            hp: boilerHealth[tier],
+                            phase:
+                              tier !== 4 && boiler.phase === 'Meltdown'
+                                ? 'Neutral'
+                                : boiler.phase,
+                          });
+                        }}
+                      >
+                        {[1, 2, 3, 4].map((tier) => (
+                          <option key={tier} value={tier}>
+                            {tier} star
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Boiler phase</span>
+                      <select
+                        value={boiler.phase}
+                        onChange={(event) =>
+                          updateBoiler({
+                            phase: event.target.value as BoilerPhase,
+                          })
+                        }
+                      >
+                        {phases
+                          .filter(
+                            (phase) =>
+                              phase !== 'Meltdown' || boiler.tier === 4,
+                          )
+                          .map((phase) => (
+                            <option key={phase}>{phase}</option>
+                          ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Boiler HP left</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={boilerHealth[boiler.tier]}
+                        value={boiler.hp}
+                        onChange={(event) => {
+                          const hp = event.target.valueAsNumber;
+                          if (Number.isFinite(hp))
+                            updateBoiler({
+                              hp: Math.max(
+                                1,
+                                Math.min(
+                                  boilerHealth[boiler.tier],
+                                  Math.floor(hp),
+                                ),
+                              ),
+                            });
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {boiler.phase === 'Defensive' && (
+                    <p className="quick-warning">
+                      Defensive phase. A hit that leaves the Boiler alive can
+                      trigger retaliation. Sound can hit the Boiler too.
+                    </p>
                   )}
-                  <button
-                    className="quick-button"
-                    type="button"
-                    onClick={() =>
-                      observe(
-                        slots.flatMap((level, index) =>
-                          level === null ? [] : [index],
-                        ),
-                      )
+                  {recovery && (
+                    <p className="quick-note">
+                      Check the current Boiler phase and HP before using the
+                      recovery plan.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="quick-settings">
+                <label>
+                  <span>Strategy</span>
+                  <select
+                    value={strategy}
+                    onChange={(event) =>
+                      setStrategy(event.target.value as Strategy)
                     }
                   >
-                    All survived
-                  </button>
+                    {strategyOptions.map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </section>
+
+            <section
+              className="battle-results quick-results"
+              aria-labelledby="quick-result-title"
+            >
+              <div className="battle-results-header">
+                <h2 id="quick-result-title">
+                  {recovery ? 'Recovery · next turn' : 'This turn'}
+                </h2>
+                {recovery && (
                   <button
-                    className="quick-button"
                     type="button"
-                    onClick={() => observe([])}
+                    className="quick-button"
+                    onClick={() => {
+                      save(recovery.before);
+                      setSelected(undefined);
+                    }}
                   >
-                    All Cogs cleared
+                    Undo recovery
                   </button>
-                </div>
-                {recovery && board.cogs.length > 0 && (
-                  <details className="quick-breakdown">
-                    <summary>Enter observed HP</summary>
-                    <div className="battle-fields">
-                      {board.cogs.map(({ id, level }) => {
-                        const max = makeCog(id, level).hp;
-                        return (
-                          <label key={id}>
-                            <span>Cog {id} HP</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={max}
-                              placeholder={`Full: ${max}`}
-                              value={recovery.hp[id - 1] ?? ''}
-                              onChange={(event) => {
-                                const value = event.target.valueAsNumber;
-                                const hp = Number.isFinite(value)
-                                  ? Math.max(
-                                      1,
-                                      Math.min(max, Math.floor(value)),
-                                    )
-                                  : undefined;
-                                save({
-                                  ...lineup,
-                                  recovery: {
-                                    ...recovery,
-                                    hp: { ...recovery.hp, [id - 1]: hp },
-                                  },
-                                });
-                              }}
-                            />
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </details>
                 )}
               </div>
-            )}
-            <details className="quick-breakdown quick-assumptions">
-              <summary>Assumptions and limits</summary>
-              <p>
-                Uses the calculator’s settings: Toon count, missing tracks,
-                organic gags, level exclusions, track toggles and conserve
-                weights. Toons are maxed, with enough gags for the current turn.
-                Once the Boiler can take damage, Lv. 6 Sound, Throw and Squirt
-                open up for it. The search compares a limited set of lineups.
-                Odds use shared rolls and the calculator’s 95% cap model. The
-                live game uses a soft cap.
-              </p>
-            </details>
-          </section>
-        </div>
+              {boiler?.phase === 'Defensive' && (
+                <DefensePlanner
+                  cogs={board.cogs}
+                  boiler={boiler}
+                  settings={settings}
+                />
+              )}
+              {boiler?.phase === 'Defensive' ? (
+                <details className="quick-alternative">
+                  <summary>Gag-only plan, no remotes</summary>
+                  {summary}
+                </details>
+              ) : (
+                summary
+              )}
 
-        <details
-          className="quick-advanced"
-          onToggle={(event) => {
-            setAdvancedOpen(event.currentTarget.open);
-            if (event.currentTarget.open && !advancedBoard)
-              setAdvancedBoard(board);
-          }}
-        >
-          <summary>
-            Advanced · Multi-round planning, status, and inventory
-          </summary>
-          {advancedBoard && (
-            <Suspense fallback={<output>Loading advanced planner…</output>}>
-              <AdvancedPlanner
-                initialBoard={advancedBoard}
-                visible={visible && advancedOpen}
-              />
-            </Suspense>
-          )}
-        </details>
-      </div>
-    </main>
+              {(recovery || (plans && board.cogs.length > 0)) && (
+                <div className="quick-recovery">
+                  <p>
+                    {recovery
+                      ? 'Observed survivors'
+                      : 'After the turn, tap a surviving Cog'}
+                  </p>
+                  <div className="quick-toolbar">
+                    {slotIndexes.map(
+                      (index) =>
+                        slots[index] !== null && (
+                          <button
+                            className="quick-button"
+                            type="button"
+                            key={index}
+                            aria-label={`Cog ${index + 1} survived`}
+                            aria-pressed={
+                              recovery
+                                ? recovery.survivors.includes(index)
+                                : undefined
+                            }
+                            onClick={() => {
+                              const survivors = recovery?.survivors ?? [];
+                              observe(
+                                survivors.includes(index)
+                                  ? survivors.filter((i) => i !== index)
+                                  : [...survivors, index],
+                              );
+                            }}
+                          >
+                            Cog {index + 1}
+                          </button>
+                        ),
+                    )}
+                    <button
+                      className="quick-button"
+                      type="button"
+                      onClick={() =>
+                        observe(
+                          slots.flatMap((level, index) =>
+                            level === null ? [] : [index],
+                          ),
+                        )
+                      }
+                    >
+                      All survived
+                    </button>
+                    <button
+                      className="quick-button"
+                      type="button"
+                      onClick={() => observe([])}
+                    >
+                      All Cogs cleared
+                    </button>
+                  </div>
+                  {recovery && board.cogs.length > 0 && (
+                    <details className="quick-breakdown">
+                      <summary>Enter observed HP</summary>
+                      <div className="battle-fields">
+                        {board.cogs.map(({ id, level }) => {
+                          const max = makeCog(id, level).hp;
+                          return (
+                            <label key={id}>
+                              <span>Cog {id} HP</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={max}
+                                placeholder={`Full: ${max}`}
+                                value={recovery.hp[id - 1] ?? ''}
+                                onChange={(event) => {
+                                  const value = event.target.valueAsNumber;
+                                  const hp = Number.isFinite(value)
+                                    ? Math.max(
+                                        1,
+                                        Math.min(max, Math.floor(value)),
+                                      )
+                                    : undefined;
+                                  save({
+                                    ...lineup,
+                                    recovery: {
+                                      ...recovery,
+                                      hp: { ...recovery.hp, [id - 1]: hp },
+                                    },
+                                  });
+                                }}
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  )}
+                </div>
+              )}
+              <details className="quick-breakdown quick-assumptions">
+                <summary>Assumptions and limits</summary>
+                <p>
+                  Uses the calculator’s settings: Toon count, missing tracks,
+                  organic gags, level exclusions, track toggles and conserve
+                  weights. Toons are maxed, with enough gags for the current
+                  turn. Once the Boiler can take damage, Lv. 6 Sound, Throw and
+                  Squirt open up for it. The search compares a limited set of
+                  lineups. Odds use shared rolls and the calculator’s 95% cap
+                  model. The live game uses a soft cap.
+                </p>
+              </details>
+            </section>
+          </div>
+
+          <details
+            className="quick-advanced"
+            onToggle={(event) => {
+              setAdvancedOpen(event.currentTarget.open);
+              if (event.currentTarget.open && !advancedBoard)
+                setAdvancedBoard(board);
+            }}
+          >
+            <summary>
+              Advanced · Multi-round planning, status, and inventory
+            </summary>
+            {advancedBoard && (
+              <Suspense fallback={<output>Loading advanced planner…</output>}>
+                <AdvancedPlanner
+                  initialBoard={advancedBoard}
+                  visible={visible && advancedOpen}
+                />
+              </Suspense>
+            )}
+          </details>
+        </div>
+      </main>
+    </>
   );
 }

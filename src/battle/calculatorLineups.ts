@@ -27,7 +27,7 @@ const organicFits = (gag: GagInfo, toon: ToonState) =>
 const LINES_PER_COG = 3;
 
 /** Gives each gag its own Toon with stock for it, or undefined when that is impossible. */
-function assignToons(
+export function assignToons(
   state: BattleState,
   gags: GagInfo[],
   toons: number[],

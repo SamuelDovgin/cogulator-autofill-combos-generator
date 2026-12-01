@@ -1,3 +1,4 @@
+import type { GagInfo } from '../types';
 import { calculateCogHealth } from '../utils/calculatorUtils';
 import { DEFAULT_GAG_CONSERVE_WEIGHTS } from '../utils/defaultSettings';
 import type { GagConserveWeights } from '../utils/fillToKill';
@@ -81,6 +82,14 @@ export const safeWeights = {
   /** Each expected point of Boiler damage outside Defensive Strategy. */
   boss: 0.15,
 };
+
+/** A gag's spend in calculator terms: its level times your conserve weight. */
+export function gagPrice(
+  gag: Pick<GagInfo, 'track' | 'level' | 'name'>,
+  weights: GagConserveWeights = DEFAULT_GAG_CONSERVE_WEIGHTS,
+) {
+  return gag.level * gagWeight(weights, `${gag.track}:${gag.level}:${gag.name}`);
+}
 
 function gagWeight(weights: GagConserveWeights, key: string) {
   const value = Number(
