@@ -30,11 +30,17 @@ After the turn, tap a surviving Cog to get a next-turn plan. Tap additional surv
 
 Expand **Advanced** for a separate projected plan over up to 12 rounds. It starts with a copy of the quick lineup and accepts per-Toon stock, organic tracks, remotes, Laff, active statuses, and Boiler effects. **Record round outcome** loads the projection so you can correct it before replanning.
 
-The planners use a bounded search. Quick clear odds use modeled hit and miss branches, including shared rolls. The advanced forecast shows the estimated chance of its planned hit sequence. Both use the calculator’s soft accuracy cap. Toontown Rewritten hasn’t published its thresholds, so the calculator uses the [TTR wiki’s table](https://toontownrewritten.wiki/Accuracy).
+The planners use a bounded search. Quick clear odds use modeled hit and miss branches, including shared rolls. The advanced forecast shows the estimated chance of its planned hit sequence. Both follow the calculator’s **Rules** toggle, described below.
 
-## Kill combo ranking
+## Kill combo ranking and rules
 
-The kill combo list has a **Ranking** toggle. **Classic** is the original ranking: the Accuracy, Conserve gags and Weighted sorts with your weights, unchanged. **New** scores each line in KO points: 100 × KO chance, minus the gags it spends (cost scale × level × weight for every gag) and minus a cost per Toon. Scores don’t depend on the rest of the list, ties go to the line with more expected damage, and fewer tracks only breaks ties. New has its own gag weights, so tuning it never changes the Classic weights. Its defaults come from carry limits and Fired Up Boiler damage. Change the costs and weights in **Combo settings**. The Battle Planner follows whichever ranking is on.
+The kill combo panel has two toggles. Both start on **Classic**, which is the calculator exactly as it was before them.
+
+**Ranking.** **Classic** is the original ranking: the Accuracy, Conserve gags and Weighted sorts with your weights, unchanged. **New** scores each line in KO points: 100 × KO chance, minus the gags it spends (cost scale × level × weight for every gag) and minus a cost per Toon. Scores don’t depend on the rest of the list, ties go to the line with more expected damage, and fewer tracks only breaks ties. New has its own gag weights, so tuning it never changes the Classic weights. Its defaults come from carry limits and Fired Up Boiler damage. Change the costs and weights in **Combo settings**.
+
+**Rules.** **Classic** keeps the original accuracy math: a hard 95% cap, −60 defense for Lv. 13–19 Cogs, multi-Lure bonuses by level gap, and the first of two Traps on a Cog counts. **New** follows the current game per the TTR wiki: a soft cap that lets strong rolls reach 96–100% ([thresholds](https://toontownrewritten.wiki/Accuracy), which Toontown Rewritten hasn’t published), −65 defense from Lv. 16, multi-Lure bonuses by tier, and two Traps on one Cog cancel each other. Under New rules, Safe & save also counts a lured Cog’s threat a little more, so it keeps knocking out the higher-level Cog.
+
+The Battle Planner follows both toggles.
 
 Official references for the planner. [Cog HP and group damage](https://cdn.toontownrewritten.com/community/notices/Rebalancing_Update_December_2021.pdf) · [Stun and Lure changes](https://www.toontownrewritten.com/news/item/877/cogs-inc-is-under-new-management) · [Boiler and remotes](https://www.toontownrewritten.com/taskforce/battles) · [Accuracy soft cap](https://www.toontownrewritten.com/news/release-notes/all).
 

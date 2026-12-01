@@ -2,7 +2,9 @@
 
 A comprehensive reference for all battle mechanics, accuracies, stun bonuses, and calculations in Toontown Rewritten.
 
-> **Document Version:** Based on patches through v4.0.5 (July 19, 2024)
+> **Document Version:** Based on patches through v4.0.5 (July 19, 2024), plus the v4.3.3 soft accuracy cap
+
+> **In the calculator:** these are the **New** rules on its Rules toggle. **Classic** keeps the calculator's original approximations: a hard 95% cap, -60 defense for Lv. 13-19, multi-Lure bonuses by level gap, and the first of two Traps on a Cog counts.
 
 ---
 

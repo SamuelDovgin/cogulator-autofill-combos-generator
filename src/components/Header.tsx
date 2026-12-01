@@ -2,6 +2,7 @@ import type { Ref } from 'react';
 import VolumeOffIcon from '../../assets/icons/volume-off.svg?react';
 import VolumeOnIcon from '../../assets/icons/volume-on.svg?react';
 import { APP_NAME, APP_SHORT_NAME, APP_TAGLINE } from '../constants/site';
+import { BattleRulesGuide } from './BattleRulesGuide';
 import { BoilerLaffGuide } from './BoilerLaffGuide';
 import { BrandMark } from './BrandMark';
 import { FacilityPromotionGuide } from './FacilityPromotionGuide';
@@ -76,6 +77,7 @@ export function Header({
             </button>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <BattleRulesGuide />
             <BoilerLaffGuide />
             <FacilityPromotionGuide />
             <PlannerToggle active={planner} />

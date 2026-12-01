@@ -148,7 +148,8 @@ function buildTrackExpMap(gags: GagInfo[]) {
 // Classic rules: only one Trap can be active on a target; extra Trap gags are redundant.
 // Updated rules: two Traps on one Cog cancel each other (https://toontownrewritten.wiki/Trap),
 // so only a lone Trap is set. With none set, Lure lures the Cog as usual.
-function activeTraps(traps: GagInfo[] = [], rules: BattleRules): GagInfo[] {
+function activeTraps(traps: GagInfo[] | undefined, rules: BattleRules): GagInfo[] {
+  if (!traps) return [];
   if (rules === 'classic') return traps.slice(0, 1);
   return traps.length === 1 ? traps : [];
 }
