@@ -16,6 +16,8 @@ import {
 import { canHitBoiler, resolveRound } from './resolveRound';
 
 const weights = {
+  // Threat-heavy so the search keeps Lure and focused knockouts in view.
+  safe: { cost: 1.2, threat: 26, round: 30, miss: 1.3, heal: 0.5 },
   balanced: { cost: 1, threat: 15, round: 30, miss: 1, heal: 0.33 },
   fast: { cost: 0.28, threat: 12, round: 65, miss: 0.9, heal: 0.24 },
   conserve: { cost: 2.1, threat: 12, round: 19, miss: 1, heal: 0.3 },

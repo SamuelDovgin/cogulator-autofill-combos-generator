@@ -26,6 +26,7 @@ import { findCanonicalGag } from './utils/gagLookup';
 import { canAssignGagsToToons, eligibleToons, getSelectedToonMasks, toonAllows } from './utils/toonTracks';
 import type { OrganicTrack } from './utils/toonTracks';
 import { DEFAULT_GAG_CONSERVE_WEIGHTS, DEFAULT_MAX_GENERATED, DEFAULT_SORT_MODE, DEFAULT_SORT_WEIGHTS, DEFAULT_TARGET_LEVEL } from './utils/defaultSettings';
+import { DEFAULT_EXCLUDE, useCalculatorSetting } from './settings/calculatorSettings';
 
 import clickSfxFile from '../assets/sounds/Click.mp3';
 import hoverSfxFile from '../assets/sounds/GUI_rollover.mp3';
@@ -33,22 +34,6 @@ import organicLeaf from '../assets/organic_leaf.webp';
 
 const HIDE_TOONUP = true;
 const QuickPlanner = lazy(() => import('./battle/QuickPlanner'));
-
-const LEVEL6_TRACKS = ['Trap', 'Lure', 'Sound', 'Throw', 'Squirt', 'Drop'] as const;
-
-const DEFAULT_EXCLUDE = (() => {
-  const byTrack = Object.fromEntries(LEVEL6_TRACKS.map((t) => [t, true])) as Partial<
-    Record<GagTrackName, boolean>
-  >;
-  // Default: do not exclude level 6 for Trap and Drop
-  byTrack.Trap = false;
-  byTrack.Drop = false;
-  return {
-    low1to3: true,
-    level7: true,
-    level6ByTrack: byTrack,
-  };
-})();
 
 
 type ExportedGag = Pick<GagInfo, 'track' | 'level' | 'name' | 'isOrganic'>;
@@ -117,20 +102,19 @@ function ComboCalculator() {
   const [selectedGags, setSelectedGags] = useState<GagInstance[]>([]);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
-  const [maxToons, setMaxToons] = useState<1 | 2 | 3 | 4>(4);
-  const [toonRestrictions, setToonRestrictions] = useState<ToonRestriction[]>(['none', 'none', 'none', 'none']);
-  const [organicEnabled, setOrganicEnabled] = useState(false);
-  const [organicTracks, setOrganicTracks] = useState<OrganicTrack[]>([]);
-  const [excludeLevels, setExcludeLevels] = useState(DEFAULT_EXCLUDE);
-  const [enabledTracks, setEnabledTracks] = useState<Record<GagTrackName, boolean>>(
-    defaultEnabledTracks(),
-  );
-  const [sortMode, setSortMode] = useState<SortMode>(DEFAULT_SORT_MODE);
-  const [sortWeights, setSortWeights] = useState<SortWeights>(DEFAULT_SORT_WEIGHTS);
-  const [gagConserveWeights, setGagConserveWeights] = useState<GagConserveWeights>({ ...DEFAULT_GAG_CONSERVE_WEIGHTS });
+  // Shared with the Battle Planner, so both views use the same Toons, exclusions and weights.
+  const [maxToons, setMaxToons] = useCalculatorSetting('maxToons');
+  const [toonRestrictions, setToonRestrictions] = useCalculatorSetting('toonRestrictions');
+  const [organicEnabled, setOrganicEnabled] = useCalculatorSetting('organicEnabled');
+  const [organicTracks, setOrganicTracks] = useCalculatorSetting('organicTracks');
+  const [excludeLevels, setExcludeLevels] = useCalculatorSetting('excludeLevels');
+  const [enabledTracks, setEnabledTracks] = useCalculatorSetting('enabledTracks');
+  const [sortMode, setSortMode] = useCalculatorSetting('sortMode');
+  const [sortWeights, setSortWeights] = useCalculatorSetting('sortWeights');
+  const [gagConserveWeights, setGagConserveWeights] = useCalculatorSetting('gagConserveWeights');
   const preferAccuracy = sortMode === 'accuracy';
-  const [hideOverkillAdditions, setHideOverkillAdditions] = useState(true);
-  const [conserveLevel7Gags, setConserveLevel7Gags] = useState(false);
+  const [hideOverkillAdditions, setHideOverkillAdditions] = useCalculatorSetting('hideOverkillAdditions');
+  const [conserveLevel7Gags, setConserveLevel7Gags] = useCalculatorSetting('conserveLevel7Gags');
   const [showScores, setShowScores] = useState(false);
   const [maxGenerated, setMaxGenerated] = useState(DEFAULT_MAX_GENERATED);
   const [maxDisplayed, setMaxDisplayed] = useState(30);
@@ -138,8 +122,8 @@ function ComboCalculator() {
   const [showKillHints, setShowKillHints] = useState(true);
   const [greyOutExcludedLevels, setGreyOutExcludedLevels] = useState(true);
   const [isTargetAlreadyLured, setIsTargetAlreadyLured] = useState(false);
-  const [lureTracksMultiplierEnabled, setLureTracksMultiplierEnabled] = useState(true);
-  const [lureTracksMultiplier, setLureTracksMultiplier] = useState(0.5);
+  const [lureTracksMultiplierEnabled, setLureTracksMultiplierEnabled] = useCalculatorSetting('lureTracksMultiplierEnabled');
+  const [lureTracksMultiplier, setLureTracksMultiplier] = useCalculatorSetting('lureTracksMultiplier');
   const [targetHpText, setTargetHpText] = useState('');
   const [currentDmgText, setCurrentDmgText] = useState('');
 

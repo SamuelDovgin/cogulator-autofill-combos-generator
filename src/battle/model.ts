@@ -2,7 +2,7 @@ import { GagTracks } from '../data/gagTracksInfo';
 import type { GagInfo, GagTrack } from '../types';
 import { calculateCogHealth } from '../utils/calculatorUtils';
 
-export type Strategy = 'balanced' | 'fast' | 'conserve' | 'control';
+export type Strategy = 'safe' | 'balanced' | 'fast' | 'conserve' | 'control';
 export type BoilerPhase = 'Neutral' | 'Fired Up' | 'Defensive' | 'Meltdown';
 export type RemoteKind = 'damage' | 'healing';
 export type RemoteTier = 1 | 2 | 3;
@@ -123,6 +123,12 @@ export function isCleared(state: BattleState) {
 
 export const strategyOptions: { id: Strategy; name: string; detail: string }[] =
   [
+    {
+      id: 'safe',
+      name: 'Safe & save',
+      detail:
+        'Avoid damage first: Lure what you cannot knock out, focus high-level Cogs, and spend gags like the calculator, saving Lv. 6–7 for the Boiler.',
+    },
     {
       id: 'balanced',
       name: 'Balanced',

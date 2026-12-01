@@ -274,6 +274,8 @@ export function resolveRound(
   }
 
   let threats = 0;
+  // Cogs that still act this turn: alive, awake and not under a remote.
+  const attackers: number[] = [];
   for (const cog of cogs) {
     if (!cog.hp && cog.layers === 2) {
       cog.hp = calculateCogHealth(cog.level);
@@ -286,8 +288,10 @@ export function resolveRound(
       !cog.lure &&
       !cog.remote &&
       !controlledThisRound.has(cog.id)
-    )
+    ) {
       threats += 0.5 + cog.level / 12;
+      attackers.push(cog.id);
+    }
     if (!freshlyLured.has(cog.id)) cog.lure = Math.max(0, cog.lure - 1);
     if (!cog.hp) cog.remote = undefined;
   }
@@ -302,6 +306,7 @@ export function resolveRound(
     damage,
     healing,
     threats,
+    attackers,
     useful,
     retaliation,
   };

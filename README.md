@@ -20,7 +20,9 @@ https://www.ethanyhong.me/ttcalc/
 
 Use **Battle Planner** in the upper-right corner of Cogulator to open the experimental planner. The calculator starts by default and keeps its current selections when you switch back.
 
-Tap up to four levels for an automatic one-turn recommendation. Choose **Boiler Active** to include the boss, then enter its phase and remaining HP. The default assumes four maxed, non-organic Toons with every track available and keeps level 7 gags off. Balanced uses an 80% estimated clear target and favors cheaper lineups that meet it.
+Tap up to four levels for an automatic one-turn recommendation. Choose **Boiler Active** to include the boss, then enter its phase and remaining HP. The planner uses the calculator's settings: Toon count, missing tracks, organic gags, level exclusions, track toggles and conserve weights. A change in either view applies to both. Toons are assumed maxed.
+
+The default strategy, **Safe & save**, ranks lineups by the Laff at risk first. Lured and knocked-out Cogs don't attack, so it lures what it can't knock out and puts knockouts on high-level Cogs. Its lines include the calculator's own kill combos, such as a group Lure with a knockout on one Cog. Gags are priced with the calculator's conserve weights, and Lv. 6 Sound, Throw and Squirt plus every Lv. 7 gag are saved for the Boiler. Once the Boiler can take damage, Lv. 6 Sound, Throw and Squirt open up for it. If no allowed lineup reaches an 80% clear, **Higher Reliability** may offer a fallback that uses Lv. 6 gags the calculator hides. **Balanced** keeps the original rule: reach an 80% estimated clear, then pick the cheapest lineup.
 
 After the turn, tap a surviving Cog to get a next-turn plan. Tap additional survivors if needed, or use **All survived** or **All Cogs cleared**. Unknown survivor HP defaults to full HP until you enter an observed value. **Undo recovery** restores the original lineup. **Next Wave** clears the Cogs, and **Repeat** restores the last wave’s levels.
 

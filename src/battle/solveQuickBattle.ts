@@ -1,14 +1,25 @@
+import { calculateCogHealth } from '../utils/calculatorUtils';
+import { DEFAULT_GAG_CONSERVE_WEIGHTS } from '../utils/defaultSettings';
+import type { GagConserveWeights } from '../utils/fillToKill';
+import { calculatorLineups } from './calculatorLineups';
 import {
-  battleGags,
-  makeToon,
-  reliableClear,
-  trackGags,
   type Action,
   type BattleRound,
   type BattleState,
+  battleGags,
+  reliableClear,
   type Strategy,
+  trackGags,
 } from './model';
-import { resolveRound } from './resolveRound';
+import {
+  escalationExclusions,
+  excludesLevel6,
+  legacyPlannerSettings,
+  type PlannerSettings,
+  plannerExclusions,
+  toonsFromSettings,
+} from './plannerSettings';
+import { canHitBoiler, resolveRound } from './resolveRound';
 import { actionCost, actionKey, roundCandidates } from './solveBattle';
 
 export interface QuickPlan {
@@ -23,6 +34,18 @@ export interface QuickPlan {
   level6: number;
   level7: number;
   cost: number;
+  /** Expected threat from Cogs that still act this turn: the Laff at risk. */
+  exposure: number;
+  /** Expected threat still standing after the turn. Lured Cogs count in part. */
+  lingering: number;
+  /** Gags spent, priced with the calculator's conserve weights (level × weight). */
+  gagCost: number;
+  /** Reserve charge for Lv. 6 Sound, Throw or Squirt and Lv. 7 gags not aimed at the Boiler. */
+  reserved: number;
+  /** Safe & save score. Lower is better. */
+  safeScore: number;
+  /** Uses a Lv. 6 gag the calculator settings exclude. */
+  escalated?: boolean;
 }
 
 export interface QuickPlans {
@@ -31,9 +54,45 @@ export interface QuickPlans {
   reliable?: QuickPlan;
 }
 
+/**
+ * Rough attack strength by Cog level. It grows faster than level so a
+ * high-level Cog left standing outweighs a low-level one.
+ */
+export function threatWeight(level: number) {
+  return (level * (level + 4)) / 10;
+}
+
+/** Safe & save weights, in Laff-like points. */
+export const safeWeights = {
+  /** Each point of expected threat from Cogs that act this turn. */
+  exposure: 1,
+  /** Each point of expected threat still standing after the turn. */
+  linger: 0.5,
+  /** Share of a lured or remote-held Cog's threat that still counts. */
+  luredCarry: 0.4,
+  /** Missing a one-turn clear, scaled by the chance of missing it. */
+  clear: 6,
+  /** Each effective gag level spent (level × calculator conserve weight). */
+  gag: 3,
+  /** Each Lv. 6 Sound, Throw or Squirt not aimed at the Boiler. */
+  reserve6: 6,
+  /** Each Lv. 7 gag not aimed at the Boiler. */
+  reserve7: 30,
+  /** Each expected point of Boiler damage outside Defensive Strategy. */
+  boss: 0.15,
+};
+
+function gagWeight(weights: GagConserveWeights, key: string) {
+  const value = Number(
+    weights[key] ?? DEFAULT_GAG_CONSERVE_WEIGHTS[key] ?? 0.5,
+  );
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.5;
+}
+
 export function estimateQuickPlan(
   state: BattleState,
   actions: Action[],
+  conserveWeights: GagConserveWeights = DEFAULT_GAG_CONSERVE_WEIGHTS,
 ): QuickPlan {
   const round = {
     before: state,
@@ -41,10 +100,13 @@ export function estimateQuickPlan(
     ...resolveRound(state, actions, false),
   };
   const targets = state.cogs.filter(({ hp }) => hp > 0);
+  const levels = new Map(state.cogs.map(({ id, level }) => [id, level]));
   let clearChance = 0;
   let expectedThreats = 0;
   let expectedBossDamage = 0;
   let retaliationChance = 0;
+  let exposure = 0;
+  let lingering = 0;
   const koChances = targets.map(() => 0);
   const expectedDamage = targets.map(() => 0);
 
@@ -73,49 +135,105 @@ export function estimateQuickPlan(
     }
     if (kos === targets.length) clearChance += probability;
     expectedThreats += probability * result.threats;
+    for (const id of result.attackers)
+      exposure += probability * threatWeight(levels.get(id) ?? 0);
+    for (const cog of result.after.cogs) {
+      if (!cog.hp) continue;
+      const health = Math.min(1, cog.hp / calculateCogHealth(cog.level));
+      const held = cog.lure > 0 || cog.remote ? safeWeights.luredCarry : 1;
+      lingering +=
+        probability * threatWeight(cog.level) * (0.5 + 0.5 * health) * held;
+    }
     expectedBossDamage +=
       probability * ((state.boiler?.hp ?? 0) - (result.after.boiler?.hp ?? 0));
     if (result.retaliation) retaliationChance += probability;
   }
 
   visit([], 1);
-  const levels = actions.flatMap((action) =>
+  const bossOpen = !!state.boiler?.hp && state.boiler.phase !== 'Defensive';
+  // Boiler damage is worth 50% more while Fired Up, so Neutral keeps half the reserve.
+  const bossDiscount = state.boiler?.phase === 'Neutral' ? 0.5 : 0;
+  let gagCost = 0;
+  let reserved = 0;
+  for (const action of actions) {
+    if (action.kind !== 'gag') continue;
+    const gag = battleGags[action.gag];
+    gagCost +=
+      gag.level *
+      gagWeight(conserveWeights, `${gag.track}:${gag.level}:${gag.name}`);
+    const share =
+      bossOpen &&
+      canHitBoiler(gag) &&
+      (action.target === 'boiler' || gag.affectsNum === 'All')
+        ? bossDiscount
+        : 1;
+    if (gag.level === 7) reserved += safeWeights.reserve7 * share;
+    else if (gag.level === 6 && canHitBoiler(gag))
+      reserved += safeWeights.reserve6 * share;
+  }
+  const gagLevels = actions.flatMap((action) =>
     action.kind === 'gag' ? [battleGags[action.gag].level] : [],
   );
+  const clear = targets.length ? Math.min(1, clearChance) : null;
   return {
     round,
-    clearChance: targets.length ? Math.min(1, clearChance) : null,
+    clearChance: clear,
     expectedKOs: koChances.reduce((total, chance) => total + chance, 0),
     koChances,
     expectedDamage,
     expectedThreats,
     expectedBossDamage,
     retaliationChance,
-    level6: levels.filter((level) => level === 6).length,
-    level7: levels.filter((level) => level === 7).length,
+    level6: gagLevels.filter((level) => level === 6).length,
+    level7: gagLevels.filter((level) => level === 7).length,
     cost: actions.reduce(
       (total, action) => total + actionCost(state, action),
       0,
     ),
+    exposure,
+    lingering,
+    gagCost,
+    reserved,
+    safeScore:
+      safeWeights.exposure * exposure +
+      safeWeights.linger * lingering +
+      (clear === null ? 0 : safeWeights.clear * (1 - clear)) +
+      safeWeights.gag * gagCost +
+      reserved -
+      (bossOpen ? safeWeights.boss * expectedBossDamage : 0),
   };
 }
 
+/** Every Sound lineup the Toons can field, one gag or a pass each. */
 function soundLineups(state: BattleState): Action[][] {
+  if (
+    state.boiler?.ordinance?.track === 'Sound' ||
+    state.blockedTracks?.includes('Sound')
+  )
+    return [];
   const lineups: Action[][] = [];
-  if (state.boiler?.ordinance?.track === 'Sound') return lineups;
-  const sound = trackGags.Sound.filter((id) => state.toons[0].stock[id]);
-  function build(prefix: Action[], at: number) {
-    const pass: Action[] = state.toons.slice(prefix.length).map((_, index) => ({
-      kind: 'pass',
-      toon: prefix.length + index,
-    }));
-    lineups.push([...prefix, ...pass]);
-    if (prefix.length === state.toons.length) return;
-    for (const [index, gag] of sound.slice(at).entries()) {
-      build([...prefix, { kind: 'gag', gag, toon: prefix.length }], at + index);
+  const seen = new Set<string>();
+  const sign = (action: Action) =>
+    action.kind === 'gag'
+      ? `${action.gag}${state.toons[action.toon].organic === 'Sound' ? '*' : ''}`
+      : '-';
+  function build(prefix: Action[]) {
+    // Later Toons see the same options, so one order per gag mix is enough.
+    const key = `${prefix.length}/${prefix.map(sign).sort().join(',')}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const toon = prefix.length;
+    if (toon === state.toons.length) {
+      lineups.push(prefix);
+      return;
+    }
+    build([...prefix, { kind: 'pass', toon }]);
+    for (const gag of trackGags.Sound) {
+      if (state.toons[toon].stock[gag] > 0)
+        build([...prefix, { kind: 'gag', gag, toon }]);
     }
   }
-  build([], 0);
+  build([]);
   return lineups;
 }
 
@@ -128,22 +246,71 @@ const outcomes = (a: QuickPlan, b: QuickPlan) =>
   a.expectedThreats - b.expectedThreats;
 const bossDamage = (a: QuickPlan, b: QuickPlan) =>
   b.expectedBossDamage - a.expectedBossDamage;
-const lineupKey = (actions: Action[]) =>
-  actions.map(actionKey).sort().join('|');
 
+// Organic Toons change the outcome, so the key keeps them apart.
+const lineupKey = (state: BattleState, actions: Action[]) =>
+  actions
+    .map(
+      (action) =>
+        `${actionKey(action)}${action.kind === 'gag' && state.toons[action.toon].organic === battleGags[action.gag].track ? '*' : ''}`,
+    )
+    .sort()
+    .join('|');
+
+function stacksTraps(actions: Action[]) {
+  const traps = actions.flatMap((action) =>
+    action.kind === 'gag' && battleGags[action.gag].track === 'Trap'
+      ? [action.target]
+      : [],
+  );
+  return (
+    traps.length > 1 &&
+    traps.some((target, index) =>
+      traps
+        .slice(index + 1)
+        .some(
+          (other) =>
+            target === undefined || other === undefined || target === other,
+        ),
+    )
+  );
+}
+
+function evaluate(
+  state: BattleState,
+  candidates: Action[][],
+  conserveWeights: GagConserveWeights,
+  seen: Set<string>,
+) {
+  const plans: QuickPlan[] = [];
+  for (const actions of candidates) {
+    const key = lineupKey(state, actions);
+    if (seen.has(key) || stacksTraps(actions)) continue;
+    seen.add(key);
+    const plan = estimateQuickPlan(state, actions, conserveWeights);
+    if (plan.retaliationChance === 0) plans.push(plan);
+  }
+  return plans;
+}
+
+/**
+ * One-turn plans for the current lineup. With calculator settings, the Toons
+ * follow the calculator's Toon count, missing tracks, organic tracks, level
+ * exclusions and track toggles, and its kill lines join the candidates.
+ * Without them, the planner assumes four maxed Toons with every gag.
+ */
 export function solveQuickBattle(
   board: Omit<BattleState, 'toons'>,
   strategy: Strategy,
   allowLevel7: boolean,
+  settings?: PlannerSettings,
 ): QuickPlans {
-  const state = {
+  const options = settings ?? legacyPlannerSettings(allowLevel7);
+  const exclude = plannerExclusions(options, board.boiler);
+  const state: BattleState = {
     ...board,
-    toons: Array.from({ length: 4 }, () => ({
-      ...makeToon(),
-      stock: battleGags.map(({ level }) => (level < 7 || allowLevel7 ? 2 : 0)),
-    })),
+    toons: toonsFromSettings(options, exclude),
   };
-
   const cheapState = {
     ...state,
     toons: state.toons.map((toon) => ({
@@ -153,38 +320,48 @@ export function solveQuickBattle(
       ),
     })),
   };
-  const candidates = [
-    ...soundLineups(state),
-    ...roundCandidates(cheapState, strategy, true).map(
-      ({ actions }) => actions,
-    ),
-    ...roundCandidates(state, strategy, true).map(({ actions }) => actions),
-  ];
+  const holdAll: Action[] = state.toons.map((_, toon) => ({
+    toon,
+    kind: 'pass',
+  }));
   const seen = new Set<string>();
-  const plans: QuickPlan[] = [];
-  for (const actions of candidates) {
-    const key = lineupKey(actions);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const traps = actions.flatMap((action) =>
-      action.kind === 'gag' && battleGags[action.gag].track === 'Trap'
-        ? [action.target]
-        : [],
-    );
-    if (
-      traps.length > 1 &&
-      traps.some((action, index) =>
-        traps
-          .slice(index + 1)
-          .some(
-            (other) =>
-              action === undefined || other === undefined || action === other,
-          ),
-      )
-    )
-      continue;
-    const plan = estimateQuickPlan(state, actions);
-    if (plan.retaliationChance === 0) plans.push(plan);
+  const plans = evaluate(
+    state,
+    [
+      holdAll,
+      ...soundLineups(state),
+      ...calculatorLineups(state, options, exclude),
+      ...roundCandidates(cheapState, strategy, true).map(
+        ({ actions }) => actions,
+      ),
+      ...roundCandidates(state, strategy, true).map(({ actions }) => actions),
+    ],
+    options.gagConserveWeights,
+    seen,
+  );
+
+  // A fallback that may spend Lv. 6 gags the calculator hides. Only offered as an alternative.
+  let escalated: QuickPlan[] = [];
+  if (settings && excludesLevel6(exclude)) {
+    const unlocked: BattleState = {
+      ...board,
+      toons: toonsFromSettings(options, escalationExclusions(exclude)),
+    };
+    const excludedLevel6 = (action: Action) =>
+      action.kind === 'gag' &&
+      battleGags[action.gag].level === 6 &&
+      !!exclude.level6ByTrack[battleGags[action.gag].track];
+    escalated = evaluate(
+      unlocked,
+      [
+        ...soundLineups(unlocked),
+        ...roundCandidates(unlocked, strategy, true).map(
+          ({ actions }) => actions,
+        ),
+      ].filter((actions) => actions.some(excludedLevel6)),
+      options.gagConserveWeights,
+      seen,
+    ).map((plan) => ({ ...plan, escalated: true }));
   }
 
   const bossOnly = state.cogs.length === 0;
@@ -210,6 +387,8 @@ export function solveQuickBattle(
     );
   };
   const primary = {
+    safe: (a: QuickPlan, b: QuickPlan) =>
+      a.safeScore - b.safeScore || reliable(a, b),
     balanced,
     fast: reliable,
     conserve,
@@ -217,13 +396,21 @@ export function solveQuickBattle(
       a.expectedThreats - b.expectedThreats || reliable(a, b),
   }[strategy];
   const recommended = [...plans].sort(primary)[0];
-  const economical = [...plans].sort(conserve)[0];
-  const safer = [...plans].sort(reliable)[0];
+  const spend = (plan: QuickPlan) => plan.level6 + plan.level7;
+  // Safe & save keeps its safety ranking when it trades away Lv. 6 or 7 gags.
+  const economical =
+    strategy === 'safe'
+      ? plans
+          .filter((plan) => spend(plan) < spend(recommended))
+          .sort(primary)[0]
+      : [...plans].sort(conserve)[0];
+  // Excluded Lv. 6 gags are a fallback only when nothing allowed reaches the clear target.
+  const fallback = clear(recommended) < reliableClear ? escalated : [];
+  const safer = [...plans, ...fallback].sort(reliable)[0];
   return {
     recommended,
     conserve:
-      economical.level6 + economical.level7 <
-      recommended.level6 + recommended.level7
+      economical && spend(economical) < spend(recommended)
         ? economical
         : undefined,
     reliable:

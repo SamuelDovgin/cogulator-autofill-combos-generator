@@ -2,6 +2,10 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BoilerLaffGuide } from '../components/BoilerLaffGuide';
 import { FacilityPromotionGuide } from '../components/FacilityPromotionGuide';
 import { PlannerToggle } from '../components/PlannerToggle';
+import {
+  updateCalculatorSettings,
+  useCalculatorSettings,
+} from '../settings/calculatorSettings';
 import { RoundActions } from './BattleResults';
 import {
   boilerHealth,
@@ -14,6 +18,7 @@ import {
   type OfficeTier,
   type Strategy,
 } from './model';
+import { type PlannerSettings, plannerSettingsFrom } from './plannerSettings';
 import type { QuickRequest, QuickResponse } from './quickWorker';
 import type { QuickPlan, QuickPlans } from './solveQuickBattle';
 import './battle.css';
@@ -53,11 +58,12 @@ function useQuickPlan(
   board: Board,
   strategy: Strategy,
   allowLevel7: boolean,
+  settings: PlannerSettings,
   visible: boolean,
 ) {
   const request = useMemo(
-    () => ({ board, strategy, allowLevel7 }),
-    [board, strategy, allowLevel7],
+    () => ({ board, strategy, allowLevel7, settings }),
+    [board, strategy, allowLevel7, settings],
   );
   const cacheKey = JSON.stringify(request);
   const ready = board.cogs.length > 0 || !!board.boiler?.hp;
@@ -188,8 +194,18 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
   }>({ lineup: { slots: emptyLineup() } });
   const [selected, setSelected] = useState<number>();
   const [fill, setFill] = useState(false);
-  const [strategy, setStrategy] = useState<Strategy>('balanced');
-  const [allowLevel7, setAllowLevel7] = useState(false);
+  const [strategy, setStrategy] = useState<Strategy>('safe');
+  // The calculator's settings drive the planner too: Toons, tracks, organic gags and exclusions.
+  const calculatorSettings = useCalculatorSettings();
+  const settings = useMemo(
+    () => plannerSettingsFrom(calculatorSettings),
+    [calculatorSettings],
+  );
+  const allowLevel7 = !calculatorSettings.excludeLevels.level7;
+  const setAllowLevel7 = (allowed: boolean) =>
+    updateCalculatorSettings({
+      excludeLevels: { ...calculatorSettings.excludeLevels, level7: !allowed },
+    });
   const [advancedBoard, setAdvancedBoard] = useState<Board>();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -211,6 +227,7 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
     board,
     strategy,
     allowLevel7,
+    settings,
     visible,
   );
   const unknownHP =
@@ -807,10 +824,13 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
             <details className="quick-breakdown quick-assumptions">
               <summary>Assumptions and limits</summary>
               <p>
-                Four maxed Toons, all tracks, non-organic gags, enough for the
-                current turn. The search compares a limited set of lineups. Odds
-                use shared rolls and the calculator’s 95% cap model. The live
-                game uses a soft cap.
+                Uses the calculator’s settings: Toon count, missing tracks,
+                organic gags, level exclusions, track toggles and conserve
+                weights. Toons are maxed, with enough gags for the current turn.
+                Once the Boiler can take damage, Lv. 6 Sound, Throw and Squirt
+                open up for it. The search compares a limited set of lineups.
+                Odds use shared rolls and the calculator’s 95% cap model. The
+                live game uses a soft cap.
               </p>
             </details>
           </section>

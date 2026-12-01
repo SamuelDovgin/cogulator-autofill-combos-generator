@@ -19,6 +19,14 @@
     "rules": {
       "recommended": true,
       "nursery": {},
+      "correctness": {
+        "useExhaustiveDependencies": {
+          "level": "error",
+          "options": {
+            "hooks": [{ "name": "useCalculatorSetting", "stableResult": [1] }]
+          }
+        }
+      },
       "style": {
         "noParameterAssign": "error",
         "useAsConstAssertion": "error",

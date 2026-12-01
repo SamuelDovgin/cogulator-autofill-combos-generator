@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { GAGS } from '../data/gagsInfo';
-import { GagTracks } from '../data/gagTracksInfo';
+import type { ExcludeLevels } from '../settings/calculatorSettings';
 import type { GagInfo, GagTrack as GagTrackName } from '../types';
 import type { FillToKillOption, FillToKillRequest, ToonRestriction, SortMode, SortWeights, GagConserveWeights } from '../utils/fillToKillOptionsWorker';
 import type { OrganicTrack } from '../utils/toonTracks';
@@ -9,17 +9,7 @@ import type { OrganicTrack } from '../utils/toonTracks';
 // Keep searches available when an open tab outlives its deployment.
 import FillToKillWorker from '../utils/fillToKillOptionsWorker?worker&inline';
 
-export type ExcludeLevels = {
-  low1to3: boolean; // levels 1-3
-  level7: boolean;
-  // Per-track exclusion for level 6 (e.g., exclude L6 Throw but allow L6 Lure)
-  level6ByTrack: Partial<Record<GagTrackName, boolean>>;
-};
-
-export const defaultEnabledTracks = (): Record<GagTrackName, boolean> => {
-  // By default: all tracks on
-  return Object.fromEntries(GagTracks.map((t) => [t.name, true])) as Record<GagTrackName, boolean>;
-};
+export { defaultEnabledTracks, type ExcludeLevels } from '../settings/calculatorSettings';
 
 type ComputeArgs = {
   targetLevel: number;

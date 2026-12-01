@@ -1,11 +1,14 @@
 import type { BattleState, Strategy } from './model';
-import { solveQuickBattle, type QuickPlans } from './solveQuickBattle';
+import type { PlannerSettings } from './plannerSettings';
+import { type QuickPlans, solveQuickBattle } from './solveQuickBattle';
 
 export interface QuickRequest {
   id: number;
   board: Omit<BattleState, 'toons'>;
   strategy: Strategy;
   allowLevel7: boolean;
+  /** The Combo Calculator's settings, shared between both views. */
+  settings?: PlannerSettings;
 }
 
 export interface QuickResponse {
@@ -14,9 +17,9 @@ export interface QuickResponse {
 }
 
 self.onmessage = ({ data }: MessageEvent<QuickRequest>) => {
-  const { id, board, strategy, allowLevel7 } = data;
+  const { id, board, strategy, allowLevel7, settings } = data;
   self.postMessage({
     id,
-    plans: solveQuickBattle(board, strategy, allowLevel7),
+    plans: solveQuickBattle(board, strategy, allowLevel7, settings),
   } satisfies QuickResponse);
 };
