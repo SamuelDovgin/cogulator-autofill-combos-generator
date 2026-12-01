@@ -13,6 +13,7 @@ export function CogDamageTable({
   activeLevel,
   isTargetAlreadyLured = false,
   existingTrap,
+  damageReductionPct = 0,
   battleRules,
 }: {
   selectedGags: GagInfo[];
@@ -22,31 +23,29 @@ export function CogDamageTable({
   activeLevel?: number | null;
   isTargetAlreadyLured?: boolean;
   existingTrap?: GagInfo;
+  /** Defense Up (Market Research): percent less damage every Cog takes. */
+  damageReductionPct?: number;
   battleRules?: BattleRules;
 }) {
   const hypotheticalGags = useMemo(
     () => hoveredGag && [...selectedGags, hoveredGag],
     [hoveredGag, selectedGags],
   );
+  const status = (level: number) =>
+    damageReductionPct
+      ? { level, lured: isTargetAlreadyLured, trapGag: existingTrap, damageReductionPct }
+      : { level, lured: isTargetAlreadyLured, trapGag: existingTrap };
 
   return (
     <div className="flex flex-wrap justify-center gap-2 bg-blue-900 p-4 rounded-md min-w-[300px]">
       {range(0, 20).map((i) => (
         <Cog
           damage={
-            calculateTotalDamage(
-              selectedGags,
-              { level: i + 1, lured: isTargetAlreadyLured, trapGag: existingTrap },
-              battleRules,
-            ).totalDamage
+            calculateTotalDamage(selectedGags, status(i + 1), battleRules).totalDamage
           }
           hypotheticalDamage={
             hypotheticalGags &&
-            calculateTotalDamage(
-              hypotheticalGags,
-              { level: i + 1, lured: isTargetAlreadyLured, trapGag: existingTrap },
-              battleRules,
-            ).totalDamage
+            calculateTotalDamage(hypotheticalGags, status(i + 1), battleRules).totalDamage
           }
           key={i}
           level={i + 1}

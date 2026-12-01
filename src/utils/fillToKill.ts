@@ -48,6 +48,10 @@ export interface FillToKillRequest {
   currentGags: GagInfo[];
   availableGags: GagInfo[];
   maxToons: number;
+  /** Most gags a line may add, one per Toon, when only some Toons can work on this Cog. */
+  maxAddedGags?: number;
+  /** Defense Up (Market Research): percent less damage the Cog takes. */
+  damageReductionPct?: number;
 
   // Optional shape — older callers or alternate message shapes may nest toggles
   excludeLevels?: {
@@ -526,6 +530,7 @@ function sortOptionsByValue(
   target: ComboTarget,
   weights: GagConserveWeights,
   costs: ValueRankingCosts,
+  hp: number,
 ): FillToKillOption[] {
   const scored = options.map((option) => {
     const { expectedDamage } = calculateComboOutcome(
@@ -535,7 +540,7 @@ function sortOptionsByValue(
     );
     return {
       ...option,
-      valueScore: scoreByValue(option.addedGags, option.accuracy, expectedDamage, weights, costs),
+      valueScore: scoreByValue(option.addedGags, option.accuracy, expectedDamage, weights, costs, hp),
     };
   });
   return scored.sort(compareByValue(req.currentGags));
@@ -585,7 +590,10 @@ function generateAndEvaluate(
 ) {
   const base = req.currentGags;
   const maxToons = req.maxToons;
-  const { initialLured, existingTrap, rules } = target;
+  const { initialLured, existingTrap, rules, damageReductionPct } = target;
+  const status = damageReductionPct
+    ? { lured: initialLured, trapGag: existingTrap, damageReductionPct }
+    : { lured: initialLured, trapGag: existingTrap };
 
   // Pre-compute base track counts for capacity pruning
   const baseCounts: Partial<Record<GagTrack, number>> = {};
@@ -617,7 +625,7 @@ function generateAndEvaluate(
       const all = [...base, ...added];
       if (all.length > maxToons) return;
 
-      const total = calculateTotalDamage(all, { lured: initialLured, trapGag: existingTrap }, rules).totalDamage;
+      const total = calculateTotalDamage(all, status, rules).totalDamage;
       if (total < hp) return;
 
       // De-dupe exact identical gag selection (track+level+name+count)
@@ -685,8 +693,18 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
     : null;
   const hp = hpOverride ?? calculateCogHealth(req.targetLevel);
   const existingTrap = initialLured ? undefined : req.existingTrap;
-  const target = { initialLured, existingTrap, targetHpOverride: hpOverride, rules };
-  const remaining = Math.max(0, req.maxToons - req.currentGags.length);
+  const damageReductionPct = Number(req.damageReductionPct) > 0 ? Number(req.damageReductionPct) : undefined;
+  const target: ComboTarget = damageReductionPct
+    ? { initialLured, existingTrap, targetHpOverride: hpOverride, rules, damageReductionPct }
+    : { initialLured, existingTrap, targetHpOverride: hpOverride, rules };
+  const addLimit = Number(req.maxAddedGags);
+  const remaining = Math.max(
+    0,
+    Math.min(
+      req.maxToons - req.currentGags.length,
+      Number.isFinite(addLimit) && addLimit >= 0 ? Math.floor(addLimit) : Number.POSITIVE_INFINITY,
+    ),
+  );
 
   const preferAccuracy =
     req.preferAccuracy ?? (req as any).toggles?.preferAccuracy ?? true;
@@ -711,7 +729,13 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
   const seenExactAdded = new Set<string>();
 
   // Include "already kills" option first (no added gags), so the UI can show it.
-  const currentTotal = calculateTotalDamage(req.currentGags, { lured: initialLured, trapGag: existingTrap }, rules).totalDamage;
+  const currentTotal = calculateTotalDamage(
+    req.currentGags,
+    damageReductionPct
+      ? { lured: initialLured, trapGag: existingTrap, damageReductionPct }
+      : { lured: initialLured, trapGag: existingTrap },
+    rules,
+  ).totalDamage;
   if (currentTotal >= hp) {
     allOptions.push({
       addedGags: [],
@@ -773,6 +797,7 @@ export function solveFillToKill(req: FillToKillRequest): FillToKillOption[] {
         target,
         gagWeights,
         valueCosts,
+        hp,
       )
       : sortMode === 'weighted'
       ? sortOptionsWeighted(

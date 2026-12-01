@@ -64,11 +64,50 @@ function chance(base: number, level: number, bonus: number, rules: BattleRules) 
   );
 }
 
+/**
+ * Updated rules for a roll that reaches every Cog, such as Sound or a Lv. 7 group
+ * gag (https://toontownrewritten.wiki/Accuracy). Defense comes from the highest-level
+ * un-lured Cog. Stun counts every earlier hit this round from another track, on any
+ * Cog: 25 per gag and 50 once any Trap has sprung, up to 75. Sound and Lv. 7 Throw or
+ * Squirt also gain 100 x the share of Cogs that are lured or under a remote, when
+ * some are and some aren't.
+ */
+function groupHitChance(
+  track: GagTrack,
+  gags: GagInfo[],
+  targets: CogState[],
+  cogs: CogState[],
+  earlierHits: number,
+  trapSprung: boolean,
+  rules: BattleRules,
+) {
+  const awake = targets.filter((cog) => !cog.lure);
+  if (!awake.length) return 1;
+  const base = Math.max(...gags.map(getGagAccuracy));
+  const defense = Math.min(
+    ...awake.map((cog) => getTargetDefense(cog.level, rules)),
+  );
+  const stun = Math.min(75, earlierHits * 25 + (trapSprung ? 50 : 0));
+  const alive = cogs.filter((cog) => cog.hp > 0);
+  const held = alive.filter((cog) => cog.lure > 0 || !!cog.remote).length;
+  const luredRatio =
+    track !== 'Drop' && held > 0 && held < alive.length
+      ? (100 * held) / alive.length
+      : 0;
+  return finalHitChance(base + 60 + defense + stun + luredRatio, rules) / 100;
+}
+
 export function resolveRound(
   state: BattleState,
   actions: Action[],
   commit = true,
   roll?: (odds: number) => boolean,
+  /**
+   * Rolls a group gag at the worst single-Cog odds, ignoring cross-Cog stun and the
+   * lured share. The planner's search ranks partial lineups this way, so it explores
+   * the same lineups under either rule set; finished plans use the full rules.
+   */
+  cogOddsOnly = false,
 ) {
   const rules = state.rules ?? DEFAULT_BATTLE_RULES;
   const cogs = state.cogs.map((cog) => ({ ...cog }));
@@ -95,6 +134,9 @@ export function resolveRound(
   let useful = 0;
   const stuns = cogs.map(() => 0);
   const freshlyLured = new Set<number>();
+  // Gags that hit a Cog so far this round, and whether a Trap sprang, for group rolls.
+  let earlierHits = 0;
+  let trapSprung = false;
 
   const heal = (toon: number, value: number) => {
     const laff = toons[toon].laff;
@@ -128,11 +170,14 @@ export function resolveRound(
   for (const { action, gag } of gags) {
     if (gag.track === 'Toonup') {
       const odds = finalHitChance(gag.accuracy + 30, rules) / 100;
-      if (roll && !roll(odds)) continue;
+      const hit = !roll || roll(odds);
+      // Updated rules: a missed Toon-Up still heals 20% of its value, rounded up
+      // (https://toontownrewritten.wiki/Toon-Up). Classic heals nothing on a miss.
+      if (!hit && rules === 'classic') continue;
       const allies = toons.flatMap((_, toon) =>
         toon !== action.toon ? [toon] : [],
       );
-      const value = getGagDmg(gag);
+      const value = hit ? getGagDmg(gag) : Math.ceil(getGagDmg(gag) * 0.2);
       const amount =
         gag.affectsNum === 'All'
           ? allies.reduce(
@@ -142,7 +187,7 @@ export function resolveRound(
             )
           : heal(action.target as number, value);
       if (amount > 0) {
-        accuracy *= odds;
+        if (hit) accuracy *= odds;
         useful++;
       }
     }
@@ -227,9 +272,21 @@ export function resolveRound(
     });
 
     const used = new Set<GagAction>();
-    const groupOdds = group.length
-      ? Math.min(1, ...targets.map(({ odds }) => odds))
-      : 1;
+    // Gags of this track that hit a Cog; each one counts once toward later stun.
+    const cogHits = new Set<GagAction>();
+    const groupOdds = !group.length
+      ? 1
+      : rules === 'updated' && track !== 'Lure' && !cogOddsOnly
+        ? groupHitChance(
+            track,
+            hits.map(({ gag }) => gag),
+            targets.map(({ cog }) => cog),
+            cogs,
+            earlierHits,
+            trapSprung,
+            rules,
+          )
+        : Math.min(1, ...targets.map(({ odds }) => odds));
     const groupHit = roll?.(groupOdds) ?? true;
     accuracy *= groupOdds;
 
@@ -246,6 +303,7 @@ export function resolveRound(
           );
           cog.trap = undefined;
           stuns[index] += 50;
+          trapSprung = true;
         } else {
           cog.lure = Math.max(...chosen.map((gag) => gag.maxDmg ?? 1));
           freshlyLured.add(cog.id);
@@ -259,9 +317,11 @@ export function resolveRound(
             : 0;
         applyDamage(cog, sum + groupBonus + lureBonus);
         stuns[index] += chosen.length * 25;
+        for (const { action } of targeted) cogHits.add(action);
       }
       for (const { action } of targeted) used.add(action);
     }
+    earlierHits += cogHits.size;
 
     if (boiler?.hp && boilerTracks.includes(track)) {
       const bossHits = hits.filter(

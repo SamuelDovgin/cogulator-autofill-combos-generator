@@ -206,7 +206,7 @@ export const battleRuleTopics: Topic[] = [
         title: 'Same-track rolls and multi-Cog attacks',
         text: [
           'Same-track gags on one Cog share a roll. Different single-target Cogs can have different outcomes. Cogulator models an area track as one event across eligible Cogs and uses the lowest calculated odds among those targets.',
-          'In a mixed lineup, live Sound and level 7 Throw and Squirt get bonus points equal to 100 × the fraction of Cogs that are lured or remote-controlled. Cogulator omits that bonus. For example, Foghorn against two level 16 Cogs with one lured shows 90% in New rules. The documented formula gives 97%.',
+          'In a mixed lineup, Sound and level 7 Throw and Squirt get bonus points equal to 100 × the fraction of Cogs that are lured or remote-controlled. The Battle Planner adds that bonus under New rules: Foghorn against two level 16 Cogs with one lured rolls 95 + 60 − 65 + 50 = 140, or 97%. Classic omits it.',
         ],
         sources: ['sharedRolls', 'mixedLevels', 'accuracy'],
       },
@@ -214,7 +214,7 @@ export const battleRuleTopics: Topic[] = [
         title: 'Stun and previous hits',
         text: [
           'Cogulator adds 25 points per successful Sound, Throw, or Squirt gag and 50 per sprung Trap to later rolls on that target, up to 75. Stun resets each round. Drop goes last.',
-          'In live play, a prior hit from a different track can also grant stun across targets when either attack targets the group. The Battle Planner tracks stun per Cog, so a Birthday Cake hitting one Cog does not boost its estimated chance for Geyser against the rest of the lineup.',
+          'A prior hit from a different track also grants stun across targets when either attack targets the group. Under New rules, the Battle Planner gives a group gag stun from every earlier hit that round on any Cog, so a Birthday Cake on one Cog adds 25 to Geyser’s roll for the whole lineup. Classic tracks stun per Cog. The planner’s search still ranks partial lineups with each Cog’s own odds, so both rule sets explore the same lineups.',
           'A miss contributes zero stun. Successful Lure, Trap placement, Toon-Up, Doodle tricks, and reward use also add zero stun.',
         ],
         sources: ['gagRebalance', 'balanceDetails', 'trapStun', 'accuracy'],
@@ -223,7 +223,7 @@ export const battleRuleTopics: Topic[] = [
         title: 'Toon-Up, SOS cards, and accuracy effects',
         text: [
           'The planner rolls each Toon-Up using base accuracy + 30 and the selected cap. Healing is limited by missing Laff, and group healing is divided among the other Toons. Toon-Up contributes zero damage and zero stun.',
-          'A missed Toon-Up still heals 20% of its normal amount in live play, rounded up. The planner counts zero healing for a miss.',
+          'A missed Toon-Up still heals 20% of its normal amount, rounded up. The planner counts that 20% under New rules and zero under Classic.',
           'Toons Hit grants +75 points to gag accuracy and can contribute to the New soft cap in live play. Cogs Miss applies −75 points to Cog attacks. Cogulator has no input for either effect.',
         ],
         sources: [
@@ -330,6 +330,14 @@ export const battleRuleTopics: Topic[] = [
         sources: ['fieldOffices', 'lastLaff', 'boiler'],
       },
       {
+        title: 'Market Research and Defense Up',
+        text: [
+          'The Boiler’s Market Research gives Cogs Defense Up: they take 10%, 15%, 20% or 25% less damage at 1–4★, for 3 rounds, or 4 at 4★. It also raises Cog accuracy.',
+          'Set Defense Up under Target State in the Combo Calculator. Total Damage, Max Cog Level, KO chances and kill lines then use the reduced damage, under either rule set. The game doesn’t publish its rounding, so Cogulator cuts the whole total and rounds down, which never overstates a knockout. The Battle Planner doesn’t model Defense Up yet.',
+        ],
+        sources: ['boiler'],
+      },
+      {
         title: 'Ordinances, Promote, and Cog replacements',
         text: [
           'An active ordinance prevents the selected gag track during its remaining rounds. The planner also respects team track locks, available gags, and each Toon’s stock.',
@@ -360,7 +368,7 @@ export const battleRuleTopics: Topic[] = [
       {
         title: 'Classic and New battle rules',
         text: [
-          'Use Rules → Classic or New above the kill-combo list. This changes the cap, higher-level Cog defense, Lure pairing bonuses, and Trap conflicts. Classic is the calculator default. New uses the community-documented live-game rules for those interactions.',
+          'Use Rules → Classic or New above the kill-combo list. This changes the cap, higher-level Cog defense, Lure pairing bonuses, and Trap conflicts. In the Battle Planner, New also applies group-gag stun across Cogs, the lured-share bonus, and partial healing from a missed Toon-Up. Classic is the calculator default. New uses the community-documented live-game rules for those interactions.',
           'Ranking → Classic or New controls combo ordering. The Rules setting controls the battle calculations independently.',
         ],
         sources: ['softCap', 'accuracy', 'lure', 'trap'],
@@ -368,7 +376,7 @@ export const battleRuleTopics: Topic[] = [
       {
         title: 'Fill-to-kill, ranking, and planner limits',
         text: [
-          'Fill-to-kill uses the remaining HP, selected gags, available Toon slots, track restrictions, and organic ownership. Classic ranking offers accuracy, conservation, and weighted sorts. New ranking scores 100 × KO chance − gag costs − Toon costs and uses expected damage to break score ties.',
+          'Fill-to-kill uses the remaining HP, selected gags, available Toon slots, track restrictions, and organic ownership. Toons on this Cog limits the lines to fewer Toons without changing the Toon setup. Classic ranking offers accuracy, conservation, and weighted sorts. New ranking scores 100 × KO chance − gag costs − Toon costs + a damage credit. The credit pays a quarter of a KO, by default, for the share of HP a line removes on turns it misses the knockout. Expected damage breaks any remaining ties.',
           'The Battle Planner searches a bounded set of legal lines and estimates outcomes. Use observed HP and actual statuses when replanning after a round.',
         ],
       },

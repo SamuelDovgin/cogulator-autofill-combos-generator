@@ -808,6 +808,19 @@
   accent-color: #ba9ce7;
 }
 
+.quick-experimental {
+  margin-left: 2px;
+  padding: 1px 6px;
+  border: 1px solid rgb(186 156 231 / 55%);
+  border-radius: 999px;
+  color: #d9c8f5;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .quick-recommendation h3 {
   color: var(--battle-orange);
   font-size: 16px;

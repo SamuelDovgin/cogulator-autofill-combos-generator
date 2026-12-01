@@ -209,7 +209,8 @@ export function roundCandidates(
               .join('|');
         if (seen.has(key)) continue;
         seen.add(key);
-        const result = resolveRound(state, actions, false);
+        // Partial lineups are ranked with single-Cog odds; chosen plans are re-resolved in full.
+        const result = resolveRound(state, actions, false, undefined, true);
         if (result.retaliation && !remainingSlots) continue;
         const cost = prefix.cost + (costByAction.get(action) ?? 0);
         const used = actions.filter((move) => move.kind !== 'pass').length;

@@ -102,9 +102,9 @@ describe('New ranking', () => {
     expect(score(few)).toBe(score(full));
   });
 
-  it('ranks by KO chance alone when gags and Toons cost nothing', () => {
+  it('ranks by KO chance alone when gags, Toons and damage credit are zero', () => {
     const options = solveFillToKill(
-      request({ targetLevel: 12, valueCosts: { gagScale: 0, perToon: 0 } }),
+      request({ targetLevel: 12, valueCosts: { gagScale: 0, perToon: 0, damageCredit: 0 } }),
     );
     // Chances within float noise of each other count as tied and may swap.
     const chances = options.map(({ accuracy }) => accuracy);
@@ -118,7 +118,7 @@ describe('New ranking', () => {
       addedGags: [G.Safe],
       overkill: 0,
       totalDamage: 70,
-      valueScore: { total: 50, ko: 60, gagCost: 6, toonCost: 4, expectedDamage },
+      valueScore: { total: 50, ko: 60, gagCost: 6, toonCost: 4, damageCredit: 0, expectedDamage },
     });
     const ranked = [line(40), line(65)].sort(compareByValue([]));
     expect(ranked.map(({ valueScore }) => valueScore.expectedDamage)).toEqual([65, 40]);

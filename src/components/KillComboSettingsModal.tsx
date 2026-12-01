@@ -124,8 +124,8 @@ export default function KillComboSettingsModal({
               <div>
                 <div className="text-sm font-bold text-white">New ranking</div>
                 <div className="mt-1 text-xs text-slate-400">
-                  Score = 100 × KO chance − gag cost − Toon cost, in KO points. Used
-                  when Ranking is set to New; Classic keeps its own weights.
+                  Score = 100 × KO chance − gag cost − Toon cost + damage credit, in KO
+                  points. Used when Ranking is set to New; Classic keeps its own weights.
                 </div>
               </div>
               <div
@@ -170,6 +170,23 @@ export default function KillComboSettingsModal({
                   />
                   <span className="block text-xs text-slate-400">
                     KO points per Toon a line uses (default {DEFAULT_VALUE_RANKING_COSTS.perToon}).
+                  </span>
+                </label>
+                <label className="space-y-1 text-sm sm:col-span-2">
+                  <span className="font-semibold text-slate-200">Damage credit</span>
+                  <SettingsNumberInput
+                    value={valueCosts.damageCredit}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(damageCredit) =>
+                      onValueCostsChange(normalizeValueCosts({ ...valueCosts, damageCredit }))
+                    }
+                  />
+                  <span className="block text-xs text-slate-400">
+                    What the HP a line removes on turns it misses the KO is worth, as a share of a
+                    KO (default {DEFAULT_VALUE_RANKING_COSTS.damageCredit}). A hurt Cog is cheaper to
+                    finish next turn, so a near miss beats a whiff. 0 scores knockouts only.
                   </span>
                 </label>
               </div>

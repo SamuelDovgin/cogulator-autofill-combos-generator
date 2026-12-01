@@ -16,7 +16,7 @@ import AccuracyPopover from './components/AccuracyPopover';
 import { Footer } from './components/Footer';
 
 import { GagTracks } from './data/gagTracksInfo';
-import { type BattleRules, calculateComboAccuracy, calculateCogHealth, calculateMaxCogLevel, calculateTotalDamage, DEFAULT_BATTLE_RULES, explainComboAccuracy, getActiveTrap, getGagDmg } from './utils/calculatorUtils';
+import { type BattleRules, calculateComboAccuracy, calculateCogHealth, calculateMaxCogLevel, calculateTotalDamage, DEFAULT_BATTLE_RULES, DEFENSE_UP_LEVELS, explainComboAccuracy, getActiveTrap, getGagDmg } from './utils/calculatorUtils';
 import { getUniqueId } from './utils/uniqueUtils';
 
 import type { GagInfo, GagInstance, GagTrack as GagTrackName } from './types';
@@ -69,6 +69,8 @@ type FullSettingsV1 = {
     greyOutExcludedLevels: boolean;
     isTargetAlreadyLured: boolean;
     priorTrap?: string;
+    defenseUpPct?: number;
+    toonsOnCog?: number | null;
     targetHpOverride: number | null;
     targetCurrentDamage: number | null;
     targetLevel: number | null;
@@ -150,6 +152,10 @@ function ComboCalculator() {
   const [greyOutExcludedLevels, setGreyOutExcludedLevels] = useState(true);
   const [isTargetAlreadyLured, setIsTargetAlreadyLured] = useState(false);
   const [priorTrap, setPriorTrap] = useState('');
+  // Market Research's Defense Up: the Cog takes this many percent less damage (0 = none).
+  const [defenseUpPct, setDefenseUpPct] = useState(0);
+  // Most Toons the kill lines may use on this Cog; null means every Toon on the team.
+  const [toonsOnCog, setToonsOnCog] = useState<number | null>(null);
   const [lureTracksMultiplierEnabled, setLureTracksMultiplierEnabled] = useCalculatorSetting('lureTracksMultiplierEnabled');
   const [lureTracksMultiplier, setLureTracksMultiplier] = useCalculatorSetting('lureTracksMultiplier');
   const [targetHpText, setTargetHpText] = useState('');
@@ -267,14 +273,20 @@ function ComboCalculator() {
   const existingTrap = isTargetAlreadyLured
     ? undefined
     : priorTrapOptions.find(({ value }) => value === priorTrap)?.gag;
-  const cogStatus = useMemo(() => ({ lured: isTargetAlreadyLured, trapGag: existingTrap }), [isTargetAlreadyLured, existingTrap]);
+  const cogStatus = useMemo(
+    () => ({ lured: isTargetAlreadyLured, trapGag: existingTrap, ...(defenseUpPct ? { damageReductionPct: defenseUpPct } : {}) }),
+    [isTargetAlreadyLured, existingTrap, defenseUpPct],
+  );
   const comboTarget = useMemo(() => ({
     initialLured: isTargetAlreadyLured,
     existingTrap,
     targetHpOverride: effectiveTargetHpOverride,
     rules: battleRules,
-  }), [isTargetAlreadyLured, existingTrap, effectiveTargetHpOverride, battleRules]);
-  const { totalDamage, baseDamage, groupBonus, lureBonus } = useMemo(
+    ...(defenseUpPct ? { damageReductionPct: defenseUpPct } : {}),
+  }), [isTargetAlreadyLured, existingTrap, effectiveTargetHpOverride, battleRules, defenseUpPct]);
+  // A per-Cog Toon limit below the team size; the Toon setup itself doesn't change.
+  const cogToonLimit = toonsOnCog !== null && toonsOnCog < maxToons ? toonsOnCog : maxToons;
+  const { totalDamage, baseDamage, groupBonus, lureBonus, defenseUp: defenseUpDamage = 0 } = useMemo(
     () => calculateTotalDamage(calcSelectedGags, cogStatus, battleRules),
     [calcSelectedGags, cogStatus, battleRules],
   );
@@ -299,13 +311,20 @@ function ComboCalculator() {
     if (displaySelectedGags.length === 0) return 'No gags selected.';
     const parts: string[] = [];
     parts.push('Damage numbers below assume all selected gags hit (separate from Accuracy).');
-    parts.push(`Total = Base (${baseDamage}) + Group (${groupBonus}) + Lure (${lureBonus}) = ${totalDamage}`);
+    parts.push(
+      defenseUpDamage
+        ? `Total = Base (${baseDamage}) + Group (${groupBonus}) + Lure (${lureBonus}) - Defense Up (${defenseUpDamage}) = ${totalDamage}`
+        : `Total = Base (${baseDamage}) + Group (${groupBonus}) + Lure (${lureBonus}) = ${totalDamage}`,
+    );
     parts.push('Base: sum of each track\'s damage after track interactions (Trap triggers on Lure hit; Drop deals 0 to lured).');
     parts.push('Group: for each non-Lure track where 2+ gags are used together, +ceil(trackDamage/5).');
     parts.push('Lure: if target becomes lured and a non-Sound damage track hits, +ceil(trackDamage/2), then lure ends.');
     parts.push('Organic damage is included in Base before Group and Lure bonuses. Organic Lure raises base accuracy.');
+    if (defenseUpDamage) {
+      parts.push(`Defense Up: the Cog takes ${defenseUpPct}% less damage, so the total is cut by ${defenseUpPct}% and rounded down.`);
+    }
     return parts.join('\n');
-  }, [displaySelectedGags, baseDamage, groupBonus, lureBonus, totalDamage]);
+  }, [displaySelectedGags, baseDamage, groupBonus, lureBonus, defenseUpDamage, defenseUpPct, totalDamage]);
 
   const maxCogLevel = useMemo(
     () => calculateMaxCogLevel(calcSelectedGags, cogStatus, battleRules),
@@ -366,6 +385,9 @@ function ComboCalculator() {
     setShowKillHints(true);
     setGreyOutExcludedLevels(true);
     setIsTargetAlreadyLured(false);
+    setPriorTrap('');
+    setDefenseUpPct(0);
+    setToonsOnCog(null);
     setTargetHpText('');
     setSoundEnabled(true);
   }, []);
@@ -396,6 +418,8 @@ function ComboCalculator() {
         greyOutExcludedLevels,
         isTargetAlreadyLured,
         ...(priorTrap ? { priorTrap } : {}),
+        ...(defenseUpPct ? { defenseUpPct } : {}),
+        ...(toonsOnCog !== null ? { toonsOnCog } : {}),
         targetHpOverride,
         targetCurrentDamage,
         targetLevel,
@@ -433,6 +457,8 @@ function ComboCalculator() {
     greyOutExcludedLevels,
     isTargetAlreadyLured,
     priorTrap,
+    defenseUpPct,
+    toonsOnCog,
     targetHpOverride,
     targetCurrentDamage,
     targetLevel,
@@ -587,6 +613,9 @@ function ComboCalculator() {
 
       if (typeof (s as any).isTargetAlreadyLured === 'boolean') setIsTargetAlreadyLured((s as any).isTargetAlreadyLured);
       setPriorTrap(!s.isTargetAlreadyLured && priorTrapOptions.some(({ value }) => value === s.priorTrap) ? s.priorTrap ?? '' : '');
+      // Older exports have neither, so they restore full damage and every Toon.
+      setDefenseUpPct((DEFENSE_UP_LEVELS as readonly number[]).includes(Number(s.defenseUpPct)) ? Number(s.defenseUpPct) : 0);
+      setToonsOnCog([1, 2, 3].includes(Number(s.toonsOnCog)) ? Number(s.toonsOnCog) : null);
       if ((s as any).targetHpOverride === null || Number.isFinite(Number((s as any).targetHpOverride))) {
         const v = (s as any).targetHpOverride;
         setTargetHpText(v == null ? '' : String(Math.max(0, Math.floor(Number(v)))));
@@ -708,10 +737,13 @@ function ComboCalculator() {
   const valueRanking = comboRanking === 'value';
   useEffect(() => {
     if (effectiveTargetLevel === null) return;
+    const currentGags = calcSelectedGags.slice(0, maxToons);
     void computeFillToKillOptions({
       targetLevel: effectiveTargetLevel,
-      currentGags: calcSelectedGags.slice(0, maxToons),
+      currentGags,
       maxToons,
+      ...(cogToonLimit < maxToons ? { maxAddedGags: Math.max(0, cogToonLimit - currentGags.length) } : {}),
+      ...(defenseUpPct ? { damageReductionPct: defenseUpPct } : {}),
       isTargetAlreadyLured,
       existingTrap,
       targetHpOverride: effectiveTargetHpOverride,
@@ -758,6 +790,8 @@ function ComboCalculator() {
     isTargetAlreadyLured,
     existingTrap,
     effectiveTargetHpOverride,
+    cogToonLimit,
+    defenseUpPct,
     computeFillToKillOptions,
   ]);
 
@@ -808,7 +842,7 @@ function ComboCalculator() {
   const paletteHighlightStrengths = useMemo(() => {
     if (!showKillHints) return {} as Partial<Record<string, number>>;
     if (effectiveTargetLevel === null) return {} as Partial<Record<string, number>>;
-    if (calcSelectedGags.length >= maxToons) return {} as Partial<Record<string, number>>;
+    if (calcSelectedGags.length >= cogToonLimit) return {} as Partial<Record<string, number>>;
 
     const hp = effectiveTargetHpOverride ?? calculateCogHealth(effectiveTargetLevel);
 
@@ -851,7 +885,7 @@ function ComboCalculator() {
       out[s.key] = Math.max(0, Math.min(1, t));
     }
     return out;
-  }, [showKillHints, effectiveTargetLevel, calcSelectedGags, maxToons, enabledTracks, cogStatus, comboTarget, effectiveTargetHpOverride, organicEnabled, canAddToRoster, battleRules]);
+  }, [showKillHints, effectiveTargetLevel, calcSelectedGags, cogToonLimit, enabledTracks, cogStatus, comboTarget, effectiveTargetHpOverride, organicEnabled, canAddToRoster, battleRules]);
 
 
 
@@ -883,6 +917,7 @@ function ComboCalculator() {
                   activeLevel={effectiveTargetLevel}
                   isTargetAlreadyLured={isTargetAlreadyLured}
                   existingTrap={existingTrap}
+                  damageReductionPct={defenseUpPct}
                   battleRules={battleRules}
                 />
 
@@ -944,6 +979,7 @@ function ComboCalculator() {
                             setCurrentDmgText('');
                             setIsTargetAlreadyLured(false);
                             setPriorTrap('');
+                            setDefenseUpPct(0);
                           }}
                         >
                           Clear
@@ -1020,6 +1056,28 @@ function ComboCalculator() {
                       ))}
                     </select>
                   </label>
+                  <label
+                    className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-200"
+                    title="The Boiler's Market Research gives Cogs Defense Up: 10%, 15%, 20% or 25% less damage at 1 to 4 stars, for 3 or 4 rounds. Kill lines then need that much more damage. The game doesn't publish its rounding, so totals round down."
+                  >
+                    Defense Up
+                    <select
+                      aria-label="Defense Up"
+                      className={[
+                        'max-w-full rounded-md border px-2 py-1.5 text-slate-100',
+                        defenseUpPct ? 'border-amber-300 bg-amber-500/18' : 'border-slate-600 bg-slate-900',
+                      ].join(' ')}
+                      value={defenseUpPct}
+                      onChange={(event) => setDefenseUpPct(Number(event.target.value))}
+                    >
+                      <option value={0}>None</option>
+                      {DEFENSE_UP_LEVELS.map((pct, index) => (
+                        <option key={pct} value={pct}>
+                          {pct}% less damage ({index + 1}★ Boiler)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
 
                 <CalculationDisplay
@@ -1040,6 +1098,12 @@ function ComboCalculator() {
                     Base <span className="font-cog">- {baseDamage}</span> | Group{' '}
                     <span className="font-cog">- {groupBonus}</span> | Lure{' '}
                     <span className="font-cog">- {lureBonus}</span>
+                    {defenseUpDamage > 0 && (
+                      <>
+                        {' '}| <span className="text-amber-200">Defense Up blocks</span>{' '}
+                        <span className="font-cog text-amber-200">{defenseUpDamage}</span>
+                      </>
+                    )}
                   </div>
                   <div className="h-10 text-xs leading-5 text-amber-200 sm:h-5">
                     {trapsCancel && 'Two Traps on one Cog cancel each other, so neither deals damage.'}
@@ -1125,7 +1189,11 @@ function ComboCalculator() {
                   targetLevel={effectiveTargetLevel}
                   isTargetAlreadyLured={isTargetAlreadyLured}
                   existingTrap={existingTrap}
+                  damageReductionPct={defenseUpPct}
                   targetHpOverride={effectiveTargetHpOverride}
+                  maxToons={maxToons}
+                  toonsOnCog={cogToonLimit}
+                  onToonsOnCogChange={(toons) => setToonsOnCog(toons >= maxToons ? null : toons)}
                   currentGags={calcSelectedGags}
                   options={isFillLoading ? [] : fillOptions}
                   isLoading={isFillLoading}

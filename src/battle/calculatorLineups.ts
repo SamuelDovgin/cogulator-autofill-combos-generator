@@ -26,6 +26,85 @@ const organicFits = (gag: GagInfo, toon: ToonState) =>
 // Kill lines kept per Cog. The calculator ranks them, so the first few carry its preferences.
 const LINES_PER_COG = 3;
 
+// Single-target Traps, weakest first.
+const singleTraps = battleGags.flatMap((gag, id) =>
+  gag.track === 'Trap' && gag.affectsNum === 'Single' ? [{ gag, id }] : [],
+);
+
+/** Gives each gag its own Toon with stock for it, keeping each gag's own target. */
+function assignTargets(
+  state: BattleState,
+  items: { gag: number; target?: number }[],
+  toons: number[],
+): Action[] | undefined {
+  const owners: number[] = [];
+  const place = (index: number, used: number): boolean => {
+    if (index === items.length) return true;
+    for (const toon of toons) {
+      const bit = 1 << toon;
+      if (used & bit || state.toons[toon].stock[items[index].gag] <= 0) continue;
+      owners[index] = toon;
+      if (place(index + 1, used | bit)) return true;
+    }
+    return false;
+  };
+  if (!place(0, 0)) return undefined;
+  return items.map(({ gag, target }, index) => ({
+    toon: owners[index],
+    kind: 'gag',
+    gag,
+    target,
+  }));
+}
+
+/**
+ * Experimental Field Office opener: a Trap on each Cog that one can knock out,
+ * highest level first, all sprung by one group Lure. A spare Toon passes or adds
+ * a second group Lure for accuracy. A Cog no Trap can knock out gets no Trap, so
+ * the Lure holds it instead.
+ */
+function lureTrapOpeners(
+  state: BattleState,
+  groupLures: GagInfo[],
+): Action[][] {
+  const toons = state.toons.map((_, toon) => toon);
+  const carried = (id: number) =>
+    toons.some((toon) => state.toons[toon].stock[id] > 0);
+  const traps = state.cogs
+    .filter(
+      (cog) =>
+        cog.hp > 0 && !cog.lure && cog.trap === undefined && !cog.remote,
+    )
+    .sort((a, b) => b.level - a.level || a.id - b.id)
+    .flatMap((cog) => {
+      const trap = singleTraps.find(
+        ({ gag, id }) => (gag.maxDmg ?? 0) >= cog.hp && carried(id),
+      );
+      return trap ? [{ gag: trap.id, target: cog.id }] : [];
+    });
+  const lures = [
+    ...new Set(groupLures.flatMap((lure) => idOf(lure) ?? [])),
+  ];
+  const openers: Action[][] = [];
+  for (const lure of lures) {
+    for (let count = Math.min(traps.length, toons.length - 1); count > 0; count--) {
+      for (const lureCount of [1, 2]) {
+        if (count + lureCount > toons.length) continue;
+        const actions = assignTargets(
+          state,
+          [
+            ...Array.from({ length: lureCount }, () => ({ gag: lure })),
+            ...traps.slice(0, count),
+          ],
+          toons,
+        );
+        if (actions) openers.push(actions);
+      }
+    }
+  }
+  return openers;
+}
+
 /** Gives each gag its own Toon with stock for it, or undefined when that is impossible. */
 export function assignToons(
   state: BattleState,
@@ -205,6 +284,11 @@ export function calculatorLineups(
         }
       }
     }
+  }
+
+  // Experimental, off by default: Trap every Cog a Trap can knock out, then one group Lure.
+  if (settings.lureTrapOpener && enabledTracks.Trap && enabledTracks.Lure) {
+    for (const actions of lureTrapOpeners(state, groupLures)) add(actions);
   }
   return lineups;
 }

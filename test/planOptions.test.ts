@@ -102,3 +102,56 @@ describe('Battle Planner options', () => {
     expect(scores.every((score) => score >= plans.recommended.safeScore)).toBe(true);
   });
 });
+
+describe('Experimental Lure + Trap on each Cog', () => {
+  const base = plannerSettingsFrom(defaultCalculatorSettings());
+  const opener = { ...base, lureTrapOpener: true };
+  const exclude = plannerExclusions(base);
+  const stateFor = (...levels: number[]) => ({
+    cogs: lineup(...levels),
+    toons: toonsFromSettings(base, exclude),
+  });
+  // Each lineup as sorted "gag>target" entries, passes left out.
+  const shapes = (lines: Action[][]) =>
+    lines.map((actions) =>
+      actions
+        .flatMap((action) =>
+          action.kind === 'gag' ? [`${battleGags[action.gag].name}>${action.target ?? '*'}`] : [],
+        )
+        .sort()
+        .join(', '),
+    );
+
+  it('is off unless switched on, so the default lineups stay the same', () => {
+    const state = stateFor(10, 10);
+    const off = calculatorLineups(state, base, exclude);
+    expect(calculatorLineups(state, { ...base, lureTrapOpener: false }, exclude)).toEqual(off);
+    const on = calculatorLineups(state, opener, exclude);
+    expect(on.slice(0, off.length)).toEqual(off);
+    expect(on.length).toBeGreaterThan(off.length);
+  });
+
+  it('traps each Cog a Trap can knock out and springs them with one group Lure', () => {
+    const lines = shapes(calculatorLineups(stateFor(10, 10), opener, exclude));
+    expect(lines).toContain('Big Magnet>*, TNT>1, TNT>2');
+    // A spare Toon can add a second group Lure for accuracy.
+    expect(lines).toContain('Big Magnet>*, Big Magnet>*, TNT>1, TNT>2');
+  });
+
+  it('leaves a Cog no Trap can knock out to the Lure', () => {
+    // TNT deals 180: enough for a Lv. 10 (132 HP), not a Lv. 14 (254 HP).
+    const off = shapes(calculatorLineups(stateFor(14, 10), base, exclude));
+    const added = shapes(calculatorLineups(stateFor(14, 10), opener, exclude)).slice(off.length);
+    expect(added.length).toBeGreaterThan(0);
+    expect(added.every((line) => !line.includes('>1') && line.includes('TNT>2'))).toBe(true);
+  });
+
+  it('never leaves Safe & save with a riskier pick', () => {
+    for (const levels of [[8, 7], [10, 10], [11, 9], [12, 11, 10, 9], [14, 10, 9, 7], [16, 12, 8, 8]]) {
+      const board = () => ({ cogs: lineup(...levels) });
+      const off = solveQuickBattle(board(), 'safe', false, base).recommended;
+      const on = solveQuickBattle(board(), 'safe', false, opener).recommended;
+      expect(on.safeScore).toBeLessThanOrEqual(off.safeScore + 1e-9);
+    }
+  });
+});

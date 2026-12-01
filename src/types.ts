@@ -43,6 +43,11 @@ export interface CogStatus {
   trapTriggeredThisRound?: boolean;
   /** When true, two Traps were placed this round and cancelled each other. */
   trapConflict?: boolean;
+  /**
+   * Defense Up from the Boiler's Market Research: the Cog takes this many percent
+   * less damage (10, 15, 20 or 25). Omitted or 0 means full damage.
+   */
+  damageReductionPct?: number;
 }
 
 export type GagInstance = GagInfo & {

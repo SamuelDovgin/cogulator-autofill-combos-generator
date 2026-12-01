@@ -177,7 +177,17 @@ export type ComboTarget = {
   existingTrap?: GagInfo;
   targetHpOverride?: number | null;
   rules?: BattleRules;
+  /** Defense Up (Market Research): percent less damage the Cog takes. */
+  damageReductionPct?: number;
 };
+
+/** Defense Up values the Boiler's Market Research gives Cogs, by star rating. */
+export const DEFENSE_UP_LEVELS = [10, 15, 20, 25] as const;
+
+function reductionPct(value: unknown) {
+  const pct = Math.floor(Number(value));
+  return Number.isFinite(pct) ? Math.max(0, Math.min(90, pct)) : 0;
+}
 
 function comboTargetHp(targetLevel: number, options?: ComboTarget) {
   return (options?.targetHpOverride ?? null) !== null && Number.isFinite(Number(options?.targetHpOverride))
@@ -236,6 +246,9 @@ function forEachComboOutcome(
   const trackExpByTrack = buildTrackExpMap(gags);
   const initialLured = !!options?.initialLured;
   const rules = options?.rules ?? DEFAULT_BATTLE_RULES;
+  const leafStatus: CogStatus = options?.damageReductionPct
+    ? { lured: initialLured, damageReductionPct: options.damageReductionPct }
+    : { lured: initialLured };
 
   const trap = initialLured ? undefined : getActiveTrap(trackUsage.get('Trap'), rules, options?.existingTrap);
   const lureGags = trackUsage.get('Lure') ?? [];
@@ -257,7 +270,7 @@ function forEachComboOutcome(
   ) => {
     if (prob === 0) return;
     if (idx >= orderedTracks.length) {
-      onLeaf(prob, calculateTotalDamage(hitGags, { lured: initialLured }, rules).totalDamage);
+      onLeaf(prob, calculateTotalDamage(hitGags, leafStatus, rules).totalDamage);
       return;
     }
 
@@ -412,6 +425,13 @@ export function explainComboAccuracy(
     lines.push('- Two Traps on one Cog cancel each other: no Trap damage, and Lure lures the Cog.');
   }
   if ((options?.targetHpOverride ?? null) !== null) lines.push('- KO check uses Remaining HP override.');
+  const defenseUp = reductionPct(options?.damageReductionPct);
+  if (defenseUp) {
+    lines.push(`- Defense Up: the Cog takes ${defenseUp}% less damage. Each total is cut by ${defenseUp}% and rounded down.`);
+  }
+  const leafStatus: CogStatus = defenseUp
+    ? { lured: initialLured, damageReductionPct: defenseUp }
+    : { lured: initialLured };
 
   let totalProb = 0;
   let printedLeaves = 0;
@@ -470,7 +490,7 @@ export function explainComboAccuracy(
     if (lines.length >= MAX_LINES) return;
 
     if (idx >= orderedTracks.length) {
-      const dmg = calculateTotalDamage(hitGags, { lured: initialLured }, rules).totalDamage;
+      const dmg = calculateTotalDamage(hitGags, leafStatus, rules).totalDamage;
       const ko = dmg >= hp;
       if (ko) totalProb += prob;
       if (printedLeaves < 20) {
@@ -616,6 +636,8 @@ export interface DamageResult {
   baseDamage: number;
   groupBonus: number;
   lureBonus: number;
+  /** Damage Defense Up took off the total. Present only while Defense Up is set. */
+  defenseUp?: number;
   totalDamage: number;
 }
 
@@ -720,10 +742,19 @@ export function calculateTotalDamage(
 
     baseDamage += trackBaseDamage;
   }
+  const fullDamage = baseDamage + groupBonus + lureBonus;
+  const defenseUp = reductionPct(initialCogStatus.damageReductionPct);
+  if (!defenseUp) {
+    return { baseDamage, groupBonus, lureBonus, totalDamage: fullDamage };
+  }
+  // Market Research's Defense Up cuts the damage a Cog takes. The game doesn't publish
+  // its rounding, so the reduced total rounds down, which never overstates a knockout.
+  const totalDamage = Math.floor((fullDamage * (100 - defenseUp)) / 100);
   return {
     baseDamage,
     groupBonus,
     lureBonus,
-    totalDamage: baseDamage + groupBonus + lureBonus,
+    defenseUp: fullDamage - totalDamage,
+    totalDamage,
   };
 }

@@ -176,11 +176,16 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
   const [selected, setSelected] = useState<number>();
   const [fill, setFill] = useState(false);
   const [strategy, setStrategy] = useState<Strategy>('safe');
+  // Experimental and off by default: also try one group Lure that springs a Trap on each Cog.
+  const [lureTrapOpener, setLureTrapOpener] = useState(false);
   // The calculator's settings drive the planner too: Toons, tracks, organic gags and exclusions.
   const calculatorSettings = useCalculatorSettings();
   const settings = useMemo(
-    () => plannerSettingsFrom(calculatorSettings),
-    [calculatorSettings],
+    () => ({
+      ...plannerSettingsFrom(calculatorSettings),
+      ...(lureTrapOpener ? { lureTrapOpener: true } : {}),
+    }),
+    [calculatorSettings, lureTrapOpener],
   );
   const allowLevel7 = !calculatorSettings.excludeLevels.level7;
   const [advancedBoard, setAdvancedBoard] = useState<Board>();
@@ -673,6 +678,20 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
                       </option>
                     ))}
                   </select>
+                </label>
+                <label
+                  className="quick-check"
+                  title="Also try one group Lure that springs a Trap on each Cog a Trap can knock out, highest level first, like Big Magnet + 2 TNT. Cogs no Trap can knock out stay lured. Off keeps the planner as it was."
+                >
+                  <input
+                    type="checkbox"
+                    checked={lureTrapOpener}
+                    onChange={(event) => setLureTrapOpener(event.target.checked)}
+                  />
+                  <span>
+                    Lure + Trap on each Cog{' '}
+                    <span className="quick-experimental">Experimental</span>
+                  </span>
                 </label>
               </div>
             </section>

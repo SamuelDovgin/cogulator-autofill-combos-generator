@@ -49,7 +49,13 @@ interface Props {
   targetLevel: number;
   isTargetAlreadyLured: boolean;
   existingTrap?: GagInfo;
+  /** Defense Up (Market Research): percent less damage the Cog takes. */
+  damageReductionPct?: number;
   targetHpOverride?: number | null;
+  /** Toons on the team, and how many of them the lines may use on this Cog. */
+  maxToons?: number;
+  toonsOnCog?: number;
+  onToonsOnCogChange?: (toons: number) => void;
   currentGags: GagInstance[];
   options?: FillToKillOption[];
   isLoading: boolean;
@@ -89,7 +95,11 @@ export function KillOptionsTable({
   targetLevel,
   isTargetAlreadyLured,
   existingTrap,
+  damageReductionPct = 0,
   targetHpOverride,
+  maxToons = 4,
+  toonsOnCog = maxToons,
+  onToonsOnCogChange,
   currentGags,
   options = [],
   isLoading,
@@ -136,19 +146,29 @@ export function KillOptionsTable({
   );
 
   const currentTotal = useMemo(
-    () => calculateTotalDamage(currentGags, { lured: isTargetAlreadyLured, trapGag: existingTrap }, battleRules).totalDamage,
-    [currentGags, isTargetAlreadyLured, existingTrap, battleRules],
+    () =>
+      calculateTotalDamage(
+        currentGags,
+        { lured: isTargetAlreadyLured, trapGag: existingTrap, ...(damageReductionPct ? { damageReductionPct } : {}) },
+        battleRules,
+      ).totalDamage,
+    [currentGags, isTargetAlreadyLured, existingTrap, damageReductionPct, battleRules],
+  );
+
+  const target = useMemo(
+    () => ({
+      initialLured: isTargetAlreadyLured,
+      existingTrap,
+      targetHpOverride,
+      rules: battleRules,
+      ...(damageReductionPct ? { damageReductionPct } : {}),
+    }),
+    [isTargetAlreadyLured, existingTrap, targetHpOverride, battleRules, damageReductionPct],
   );
 
   const currentAccuracy = useMemo(
-    () =>
-      calculateComboAccuracy(currentGags, targetLevel, {
-        initialLured: isTargetAlreadyLured,
-        existingTrap,
-        targetHpOverride,
-        rules: battleRules,
-      }),
-    [currentGags, targetLevel, isTargetAlreadyLured, existingTrap, targetHpOverride, battleRules],
+    () => calculateComboAccuracy(currentGags, targetLevel, target),
+    [currentGags, targetLevel, target],
   );
 
   const rowTooltips = useMemo(() => {
@@ -160,12 +180,7 @@ export function KillOptionsTable({
     const wTracks = weights.tracks ?? 0;
 
     return combinedGagsByOption.map((allGags, idx) => {
-      const accTip = explainComboAccuracy(allGags, targetLevel, {
-        initialLured: isTargetAlreadyLured,
-        existingTrap,
-        targetHpOverride,
-        rules: battleRules,
-      });
+      const accTip = explainComboAccuracy(allGags, targetLevel, target);
 
       const v = options[idx].valueScore;
       if (v) {
@@ -173,12 +188,13 @@ export function KillOptionsTable({
           accTip,
           '',
           'New ranking score details:',
-          '  Score = 100 x KO - gag cost - Toon cost',
+          '  Score = 100 x KO - gag cost - Toon cost + damage credit',
           `  KO = ${v.ko.toFixed(1)}`,
           `  Gag cost = ${v.gagCost.toFixed(1)}  (${valueCosts.gagScale} x level x weight, summed over added gags)`,
           `  Toon cost = ${v.toonCost.toFixed(1)}  (${valueCosts.perToon} per Toon)`,
+          `  Damage credit = ${(v.damageCredit ?? 0).toFixed(1)}  (${valueCosts.damageCredit ?? 0} x 100 x share of HP dealt on turns without the KO)`,
           `  Score = ${v.total.toFixed(1)}`,
-          `  Expected damage this turn = ${v.expectedDamage.toFixed(1)} of ${hp} HP (breaks ties)`,
+          `  Expected damage this turn = ${v.expectedDamage.toFixed(1)} of ${hp} HP`,
         ].join('\n');
       }
 
@@ -209,12 +225,9 @@ export function KillOptionsTable({
     targetLevel,
     sortMode,
     sortWeights,
-    isTargetAlreadyLured,
-    existingTrap,
-    targetHpOverride,
+    target,
     valueCosts,
     hp,
-    battleRules,
   ]);
 
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -234,6 +247,12 @@ export function KillOptionsTable({
           <div className="font-minnie text-lg text-white md:text-xl">
             Kill combos for <span className="text-yellow-300">Level {targetLevel}</span>{' '}
             <span className="opacity-70">(HP: {hp})</span>
+            {damageReductionPct > 0 && ' '}
+            {damageReductionPct > 0 && (
+              <span className="ml-1 align-middle font-sans text-xs font-bold text-amber-200">
+                Defense Up {damageReductionPct}%
+              </span>
+            )}
           </div>
           <div className="space-y-1 text-xs text-slate-300 md:text-sm">
             <div>
@@ -256,7 +275,7 @@ export function KillOptionsTable({
                     title={
                       ranking === 'classic'
                         ? 'Your original sort modes and weights, unchanged.'
-                        : 'Scores each line in KO points: KO chance minus the gags and Toons it spends.'
+                        : 'Scores each line in KO points: KO chance minus the gags and Toons it spends, plus credit for damage when the KO fails.'
                     }
                     onClick={() => onComboRankingChange(ranking)}
                     className={[
@@ -282,7 +301,7 @@ export function KillOptionsTable({
                     title={
                       rules === 'classic'
                         ? 'The original accuracy math: a hard 95% cap, -60 defense for Lv. 13-19, Lure bonus by level gap, and the first of two Traps counts.'
-                        : 'The current game per the TTR wiki: a soft cap past 95%, -65 defense from Lv. 16, Lure bonus by tier, and two Traps on one Cog cancel.'
+                        : 'The current game per the TTR wiki: a soft cap past 95%, -65 defense from Lv. 16, Lure bonus by tier, and two Traps on one Cog cancel. In the Battle Planner, group gags also take stun from hits on any Cog and the lured-Cog bonus, and a missed Toon-Up heals 20%.'
                     }
                     onClick={() => onBattleRulesChange(rules)}
                     className={[
@@ -297,9 +316,42 @@ export function KillOptionsTable({
                 ))}
               </div>
             </div>
+            {maxToons > 1 && onToonsOnCogChange && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span
+                  className="text-[11px] uppercase tracking-wide text-slate-400"
+                  title="How many Toons can work on this Cog. Lower it when the rest are busy with other Cogs. Your Toon setup above stays the same."
+                >
+                  Toons on this Cog:
+                </span>
+                <div className="flex overflow-hidden rounded-md border border-blue-800">
+                  {Array.from({ length: maxToons }, (_, index) => index + 1).map((toons) => (
+                    <button
+                      key={toons}
+                      type="button"
+                      aria-pressed={toonsOnCog === toons}
+                      title={
+                        toons === maxToons
+                          ? 'Any line your team can play.'
+                          : `Only lines that use ${toons === 1 ? '1 Toon' : `${toons} Toons`} or fewer, counting gags already selected.`
+                      }
+                      onClick={() => onToonsOnCogChange(toons)}
+                      className={[
+                        'min-w-7 px-2 py-1 text-[11px] font-bold tabular-nums',
+                        toonsOnCog === toons
+                          ? 'bg-blue-500 text-white'
+                          : 'bg-blue-950 text-blue-100 hover:bg-blue-900',
+                      ].join(' ')}
+                    >
+                      {toons === maxToons ? `All ${toons}` : toons}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {valueRanking ? (
               <div className="pt-1 text-[11px] text-slate-400">
-                Score = KO chance minus the gags and Toons each line spends.
+                Score = KO chance minus the gags and Toons each line spends, plus a little credit for damage when the KO fails.
               </div>
             ) : (
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -448,6 +500,11 @@ export function KillOptionsTable({
                               <span title="100 x KO chance">KO:{value.ko.toFixed(0)}</span>
                               <span title="Gag cost in KO points">G:-{value.gagCost.toFixed(1)}</span>
                               <span title="Toon cost in KO points">T:-{value.toonCost.toFixed(0)}</span>
+                              {(value.damageCredit ?? 0) >= 0.05 && (
+                                <span title="Credit for HP the line removes on turns it misses the KO">
+                                  D:+{value.damageCredit.toFixed(1)}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -492,8 +549,15 @@ export function KillOptionsTable({
       </div>
 
       <div className="mt-2 text-xs text-slate-400/90">
+        {toonsOnCog < maxToons && (
+          <>
+            <span className="font-bold text-blue-200">
+              Lines with up to {toonsOnCog === 1 ? '1 Toon' : `${toonsOnCog} Toons`}.
+            </span>{' '}
+          </>
+        )}
         {valueRanking
-          ? 'New ranking: KO chance minus the gags and Toons each line spends.'
+          ? 'New ranking: KO chance minus the gags and Toons each line spends, plus credit for damage when the KO fails.'
           : sortMode === 'accuracy'
           ? 'Ranked by kill chance, then by gag level used.'
           : sortMode === 'conserve'

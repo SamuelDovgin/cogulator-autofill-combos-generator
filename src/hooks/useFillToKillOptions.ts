@@ -20,6 +20,10 @@ type ComputeArgs = {
   targetHpOverride?: number | null;
   currentGags: GagInfo[];
   maxToons: 1 | 2 | 3 | 4;
+  /** Most gags a line may add when only some Toons work on this Cog. */
+  maxAddedGags?: number;
+  /** Defense Up (Market Research): percent less damage the Cog takes. */
+  damageReductionPct?: number;
   excludeLevels: ExcludeLevels;
   enabledTracks: Record<GagTrackName, boolean>;
   // 'value' runs the New ranking; gagConserveWeights is then its own weight table.
@@ -124,6 +128,8 @@ export function useFillToKillOptions() {
       lureTrackMultiplier,
       currentGags,
       maxToons,
+      maxAddedGags,
+      damageReductionPct,
       excludeLevels,
       enabledTracks,
       sortMode,
@@ -150,6 +156,8 @@ export function useFillToKillOptions() {
         excludeLevels,
         currentGags,
         maxToons,
+        ...(maxAddedGags !== undefined ? { maxAddedGags } : {}),
+        ...(damageReductionPct ? { damageReductionPct } : {}),
         maxResults,
         maxGenerated,
         preferAccuracy,

@@ -47,6 +47,11 @@ export interface PlannerSettings {
   valueCosts?: ValueRankingCosts;
   /** Battle rules for accuracy and Traps. Omitted means the Classic rules. */
   rules?: BattleRules;
+  /**
+   * Experimental, off unless set: also try one group Lure that springs a Trap on
+   * each Cog a Trap can knock out. Omitted keeps the planner's original candidates.
+   */
+  lureTrapOpener?: boolean;
 }
 
 export function plannerSettingsFrom(
