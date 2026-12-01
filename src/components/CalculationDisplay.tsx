@@ -5,6 +5,7 @@ import XIcon from '../../assets/icons/x-circle.svg?react';
 import { GagTracks } from '../data/gagTracksInfo';
 import { GAGS } from '../data/gagsInfo';
 import type { GagInstance } from '../types';
+import type { BattleRules } from '../utils/calculatorUtils';
 import Gag from './Gag';
 import { groupBy } from 'lodash-es';
 
@@ -14,6 +15,7 @@ interface Props {
   onAlreadyLuredChange?: (next: boolean) => void;
   onSelectionChanged: (gags: GagInstance[]) => void;
   totalDamage: number;
+  battleRules?: BattleRules;
 }
 
 export default function CalculationDisplay({
@@ -22,6 +24,7 @@ export default function CalculationDisplay({
   onAlreadyLuredChange,
   onSelectionChanged,
   totalDamage,
+  battleRules = 'classic',
 }: Props) {
   const orderedGroupedGags = useMemo(() => {
     const orderedGags = [...selectedGags].sort((a, b) => {
@@ -127,11 +130,16 @@ export default function CalculationDisplay({
 
         group.forEach((gag, i) => {
           const isPreview = !!gag.isPreview;
-          // Two Traps on one Cog cancel each other, so every Trap in the group is inactive.
-          const isCancelledTrap = gag.track === 'Trap' && group.length > 1;
+          // Classic rules count the first Trap and grey out the rest. Under the New rules
+          // two Traps on one Cog cancel each other, so every Trap in the group is inactive.
+          const isInactiveTrap =
+            gag.track === 'Trap' &&
+            (battleRules === 'updated'
+              ? group.length > 1
+              : i > 0 && group[i - 1].track === 'Trap');
           const isInactiveInLuredRound = isTargetAlreadyLured && (gag.track === 'Trap' || gag.track === 'Lure');
 
-          const allowSoftDisable = !isPreview && (isCancelledTrap || isInactiveInLuredRound);
+          const allowSoftDisable = !isPreview && (isInactiveTrap || isInactiveInLuredRound);
 
           if (i > 0) {
             elements.push(

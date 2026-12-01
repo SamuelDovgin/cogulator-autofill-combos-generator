@@ -117,17 +117,20 @@ describe('Safe & save strategy', () => {
   });
 
   it('puts the knockout on the higher-level Cog and holds the other with Lure', () => {
-    const { recommended } = solveQuickBattle(
-      { cogs: lineup(13, 9) },
-      'safe',
-      false,
-      settingsWith(),
-    );
-    expect(recommended.koChances[0]).toBeGreaterThan(0.8);
-    expect(recommended.koChances[0]).toBeGreaterThan(
-      recommended.koChances[1],
-    );
-    expect(groupLures(recommended).length).toBeGreaterThan(0);
+    // Under both the Classic and the New battle rules.
+    for (const battleRules of ['classic', 'updated'] as const) {
+      const { recommended } = solveQuickBattle(
+        { cogs: lineup(13, 9) },
+        'safe',
+        false,
+        settingsWith({ battleRules }),
+      );
+      expect(recommended.koChances[0]).toBeGreaterThan(0.8);
+      expect(recommended.koChances[0]).toBeGreaterThan(
+        recommended.koChances[1],
+      );
+      expect(groupLures(recommended).length).toBeGreaterThan(0);
+    }
   });
 
   it('knocks out one of four Lv. 12 Cogs while Lure holds the rest', () => {

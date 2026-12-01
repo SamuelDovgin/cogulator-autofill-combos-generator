@@ -49,11 +49,13 @@ const request = (patch: Partial<FillToKillRequest> = {}): FillToKillRequest => (
 });
 
 describe('New ranking', () => {
-  it('picks the two-Toon $10 Bill + TNT line for Lv. 10 and Lv. 11', () => {
-    for (const targetLevel of [10, 11]) {
-      const [best] = solveFillToKill(request({ targetLevel }));
-      expect(names(best)).toBe('$10 Bill + TNT');
-      expect(best.accuracy).toBe(0.95);
+  it('picks the two-Toon $10 Bill + TNT line for Lv. 10 and Lv. 11 under either rule set', () => {
+    for (const rules of ['classic', 'updated'] as const) {
+      for (const targetLevel of [10, 11]) {
+        const [best] = solveFillToKill(request({ targetLevel, rules }));
+        expect(names(best)).toBe('$10 Bill + TNT');
+        expect(best.accuracy).toBe(0.95);
+      }
     }
   });
 
@@ -65,10 +67,14 @@ describe('New ranking', () => {
     expect(best.valueScore?.total).toBeCloseTo(95 - 10 - 8, 1);
   });
 
-  it('lists lines from best score to worst', () => {
-    const options = solveFillToKill(request({ targetLevel: 13 }));
-    const totals = options.map(({ valueScore }) => valueScore?.total ?? 0);
-    expect(totals).toEqual([...totals].sort((a, b) => b - a));
+  it('lists lines from best score to worst under either rule set', () => {
+    for (const rules of ['classic', 'updated'] as const) {
+      const options = solveFillToKill(request({ targetLevel: 13, rules }));
+      const totals = options.map(({ valueScore }) => valueScore?.total ?? 0);
+      for (let i = 1; i < totals.length; i++) {
+        expect(totals[i]).toBeLessThanOrEqual(totals[i - 1] + 1e-6);
+      }
+    }
   });
 
   it('keeps four-Toon lines out of the lead below Lv. 13', () => {
@@ -100,8 +106,11 @@ describe('New ranking', () => {
     const options = solveFillToKill(
       request({ targetLevel: 12, valueCosts: { gagScale: 0, perToon: 0 } }),
     );
+    // Chances within float noise of each other count as tied and may swap.
     const chances = options.map(({ accuracy }) => accuracy);
-    expect(chances).toEqual([...chances].sort((a, b) => b - a));
+    for (let i = 1; i < chances.length; i++) {
+      expect(chances[i]).toBeLessThanOrEqual(chances[i - 1] + 1e-9);
+    }
   });
 
   it('breaks score ties with expected damage, so a near miss beats a whiff', () => {
@@ -140,6 +149,8 @@ describe('New ranking settings', () => {
     expect(classic.sortMode).toBe('weighted');
     expect(classic.gagConserveWeights).toEqual(DEFAULT_GAG_CONSERVE_WEIGHTS);
     expect('valueCosts' in classic).toBe(false);
+    expect(classic.rules).toBe('classic');
+    expect(settings({ battleRules: 'updated' }).rules).toBe('updated');
 
     const value = settings({ comboRanking: 'value' });
     expect(value.sortMode).toBe('value');

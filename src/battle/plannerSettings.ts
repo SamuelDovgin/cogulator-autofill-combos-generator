@@ -3,6 +3,7 @@ import type {
   ExcludeLevels,
 } from '../settings/calculatorSettings';
 import type { GagInfo, GagTrack } from '../types';
+import type { BattleRules } from '../utils/calculatorUtils';
 import {
   DEFAULT_GAG_CONSERVE_WEIGHTS,
   DEFAULT_SORT_MODE,
@@ -44,6 +45,8 @@ export interface PlannerSettings {
   lureTrackMultiplier: number;
   /** New ranking costs. Omitted means the defaults. */
   valueCosts?: ValueRankingCosts;
+  /** Battle rules for accuracy and Traps. Omitted means the Classic rules. */
+  rules?: BattleRules;
 }
 
 export function plannerSettingsFrom(
@@ -73,6 +76,7 @@ export function plannerSettingsFrom(
       ? settings.lureTracksMultiplier
       : 1,
     ...(value ? { valueCosts: settings.valueCosts } : {}),
+    rules: settings.battleRules,
   };
 }
 

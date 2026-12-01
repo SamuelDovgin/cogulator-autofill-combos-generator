@@ -124,6 +124,7 @@ export function calculatorLineups(
       maxResults: LINES_PER_COG,
       maxGenerated: 3000,
       valueCosts: settings.valueCosts,
+      rules: settings.rules ?? state.rules,
       toggles: { lureTrackMultiplier: settings.lureTrackMultiplier },
     };
     const lines = solveFillToKill(request).slice(0, LINES_PER_COG);

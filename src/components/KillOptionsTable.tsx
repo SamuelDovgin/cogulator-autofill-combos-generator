@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComboRanking } from '../settings/calculatorSettings';
 import type { GagInfo, GagInstance } from '../types';
 import {
+  type BattleRules,
   calculateCogHealth,
   calculateComboAccuracy,
   calculateTotalDamage,
@@ -56,6 +57,8 @@ interface Props {
   onSortModeChange: (mode: SortMode) => void;
   comboRanking: ComboRanking;
   onComboRankingChange: (next: ComboRanking) => void;
+  battleRules: BattleRules;
+  onBattleRulesChange: (next: BattleRules) => void;
   sortWeights: SortWeights;
   onSortWeightsChange: (next: SortWeights) => void;
   gagConserveWeights: GagConserveWeights;
@@ -93,6 +96,8 @@ export function KillOptionsTable({
   onSortModeChange,
   comboRanking,
   onComboRankingChange,
+  battleRules,
+  onBattleRulesChange,
   sortWeights,
   onSortWeightsChange,
   gagConserveWeights,
@@ -129,8 +134,8 @@ export function KillOptionsTable({
   );
 
   const currentTotal = useMemo(
-    () => calculateTotalDamage(currentGags, { lured: isTargetAlreadyLured }).totalDamage,
-    [currentGags, isTargetAlreadyLured],
+    () => calculateTotalDamage(currentGags, { lured: isTargetAlreadyLured }, battleRules).totalDamage,
+    [currentGags, isTargetAlreadyLured, battleRules],
   );
 
   const currentAccuracy = useMemo(
@@ -138,8 +143,9 @@ export function KillOptionsTable({
       calculateComboAccuracy(currentGags, targetLevel, {
         initialLured: isTargetAlreadyLured,
         targetHpOverride,
+        rules: battleRules,
       }),
-    [currentGags, targetLevel, isTargetAlreadyLured, targetHpOverride],
+    [currentGags, targetLevel, isTargetAlreadyLured, targetHpOverride, battleRules],
   );
 
   const rowTooltips = useMemo(() => {
@@ -154,6 +160,7 @@ export function KillOptionsTable({
       const accTip = explainComboAccuracy(allGags, targetLevel, {
         initialLured: isTargetAlreadyLured,
         targetHpOverride,
+        rules: battleRules,
       });
 
       const v = options[idx].valueScore;
@@ -202,6 +209,7 @@ export function KillOptionsTable({
     targetHpOverride,
     valueCosts,
     hp,
+    battleRules,
   ]);
 
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -254,6 +262,32 @@ export function KillOptionsTable({
                     ].join(' ')}
                   >
                     {ranking === 'classic' ? 'Classic' : 'New'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[11px] uppercase tracking-wide text-slate-400">Rules:</span>
+              <div className="flex overflow-hidden rounded-md border border-blue-800">
+                {(['classic', 'updated'] as const).map((rules) => (
+                  <button
+                    key={rules}
+                    type="button"
+                    aria-pressed={battleRules === rules}
+                    title={
+                      rules === 'classic'
+                        ? 'The original accuracy math: a hard 95% cap, -60 defense for Lv. 13-19, Lure bonus by level gap, and the first of two Traps counts.'
+                        : 'The current game per the TTR wiki: a soft cap past 95%, -65 defense from Lv. 16, Lure bonus by tier, and two Traps on one Cog cancel.'
+                    }
+                    onClick={() => onBattleRulesChange(rules)}
+                    className={[
+                      'px-2 py-1 text-[11px] font-bold',
+                      battleRules === rules
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-blue-950 text-blue-100 hover:bg-blue-900',
+                    ].join(' ')}
+                  >
+                    {rules === 'classic' ? 'Classic' : 'New'}
                   </button>
                 ))}
               </div>

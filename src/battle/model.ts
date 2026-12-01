@@ -1,6 +1,6 @@
 import { GagTracks } from '../data/gagTracksInfo';
 import type { GagInfo, GagTrack } from '../types';
-import { calculateCogHealth } from '../utils/calculatorUtils';
+import { type BattleRules, calculateCogHealth } from '../utils/calculatorUtils';
 
 export type Strategy = 'safe' | 'balanced' | 'fast' | 'conserve' | 'control';
 export type BoilerPhase = 'Neutral' | 'Fired Up' | 'Defensive' | 'Meltdown';
@@ -56,6 +56,8 @@ export interface BattleState {
   toons: ToonState[];
   boiler?: BoilerState;
   blockedTracks?: GagTrack[];
+  /** Battle rules for accuracy and Traps. Omitted means the Classic rules. */
+  rules?: BattleRules;
 }
 export type Action =
   | { toon: number; kind: 'gag'; gag: number; target?: number | 'boiler' }

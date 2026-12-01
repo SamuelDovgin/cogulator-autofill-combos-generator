@@ -1,7 +1,9 @@
 import type { GagInfo, GagTrack } from '../types';
 import {
+  type BattleRules,
   calculateCogHealth,
   calculateLureComboBonus,
+  DEFAULT_BATTLE_RULES,
   finalHitChance,
   getGagAccuracy,
   getGagDmg,
@@ -55,8 +57,11 @@ function strike(cog: CogState, damage: number) {
   if (!cog.hp) cog.trap = undefined;
 }
 
-function chance(base: number, level: number, bonus: number) {
-  return finalHitChance(base + 60 + getTargetDefense(level) + bonus) / 100;
+function chance(base: number, level: number, bonus: number, rules: BattleRules) {
+  return (
+    finalHitChance(base + 60 + getTargetDefense(level, rules) + bonus, rules) /
+    100
+  );
 }
 
 export function resolveRound(
@@ -65,6 +70,7 @@ export function resolveRound(
   commit = true,
   roll?: (odds: number) => boolean,
 ) {
+  const rules = state.rules ?? DEFAULT_BATTLE_RULES;
   const cogs = state.cogs.map((cog) => ({ ...cog }));
   const toons = state.toons.map((toon) => ({
     ...toon,
@@ -116,12 +122,12 @@ export function resolveRound(
     }
   }
 
-  // Two Traps on one Cog cancel each other, including a Trap already set.
+  // Updated rules: two Traps on one Cog cancel each other, including a Trap already set.
   const trapSetBy = new Map<number, Action>();
   const trapConflicts = new Set<number>();
   for (const { action, gag } of gags) {
     if (gag.track === 'Toonup') {
-      const odds = finalHitChance(gag.accuracy + 30) / 100;
+      const odds = finalHitChance(gag.accuracy + 30, rules) / 100;
       if (roll && !roll(odds)) continue;
       const allies = toons.flatMap((_, toon) =>
         toon !== action.toon ? [toon] : [],
@@ -141,6 +147,23 @@ export function resolveRound(
       }
     }
     if (gag.track !== 'Trap') continue;
+    if (rules === 'classic') {
+      // Classic rules: the first Trap on a Cog stays, and later ones do nothing.
+      let placed = false;
+      for (const cog of cogs) {
+        if (
+          cog.hp &&
+          !cog.lure &&
+          cog.trap === undefined &&
+          (gag.affectsNum === 'All' || action.target === cog.id)
+        ) {
+          cog.trap = action.gag * 2 + Number(!!gag.isOrganic);
+          placed = true;
+        }
+      }
+      if (placed) useful++;
+      continue;
+    }
     const reached = cogs.filter(
       (cog) =>
         cog.hp > 0 &&
@@ -193,11 +216,13 @@ export function resolveRound(
           ? chance(
               base,
               cog.level,
-              (traps ? 5 + traps * 5 : 0) + calculateLureComboBonus(chosen),
+              (traps ? 5 + traps * 5 : 0) +
+                calculateLureComboBonus(chosen, rules),
+              rules,
             )
           : cog.lure
             ? 1
-            : chance(base, cog.level, bonus);
+            : chance(base, cog.level, bonus, rules);
       return [{ cog, index, targeted, chosen, odds }];
     });
 

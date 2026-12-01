@@ -2,7 +2,7 @@ import { range } from 'lodash-es';
 import { useMemo } from 'react';
 
 import type { GagInfo } from '../types';
-import { calculateTotalDamage } from '../utils/calculatorUtils';
+import { type BattleRules, calculateTotalDamage } from '../utils/calculatorUtils';
 import { Cog } from './Cog';
 
 export function CogDamageTable({
@@ -12,6 +12,7 @@ export function CogDamageTable({
   onLevelHover,
   activeLevel,
   isTargetAlreadyLured = false,
+  battleRules,
 }: {
   selectedGags: GagInfo[];
   hoveredGag: GagInfo | undefined;
@@ -19,6 +20,7 @@ export function CogDamageTable({
   onLevelHover?: (level: number | undefined) => void;
   activeLevel?: number | null;
   isTargetAlreadyLured?: boolean;
+  battleRules?: BattleRules;
 }) {
   const hypotheticalGags = useMemo(
     () => hoveredGag && [...selectedGags, hoveredGag],
@@ -30,17 +32,19 @@ export function CogDamageTable({
       {range(0, 20).map((i) => (
         <Cog
           damage={
-            calculateTotalDamage(selectedGags, {
-              level: i + 1,
-              lured: isTargetAlreadyLured,
-            }).totalDamage
+            calculateTotalDamage(
+              selectedGags,
+              { level: i + 1, lured: isTargetAlreadyLured },
+              battleRules,
+            ).totalDamage
           }
           hypotheticalDamage={
             hypotheticalGags &&
-            calculateTotalDamage(hypotheticalGags, {
-              level: i + 1,
-              lured: isTargetAlreadyLured,
-            }).totalDamage
+            calculateTotalDamage(
+              hypotheticalGags,
+              { level: i + 1, lured: isTargetAlreadyLured },
+              battleRules,
+            ).totalDamage
           }
           key={i}
           level={i + 1}

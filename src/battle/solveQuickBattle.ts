@@ -1,5 +1,5 @@
 import type { GagInfo } from '../types';
-import { calculateCogHealth } from '../utils/calculatorUtils';
+import { type BattleRules, calculateCogHealth } from '../utils/calculatorUtils';
 import { DEFAULT_GAG_CONSERVE_WEIGHTS } from '../utils/defaultSettings';
 import type { GagConserveWeights } from '../utils/fillToKill';
 import { calculatorLineups } from './calculatorLineups';
@@ -69,12 +69,14 @@ export const safeWeights = {
   exposure: 1,
   /** Each point of expected threat still standing after the turn. */
   linger: 0.5,
+  /** Share of a lured or remote-held Cog's threat that still counts. */
+  luredCarry: 0.4,
   /**
-   * Share of a lured or remote-held Cog's threat that still counts. Raised from
-   * 0.4 with the soft accuracy cap: a third Lure now rolls 96%, and at 0.4 that
-   * made luring a full-HP Lv. 13 beat knocking it out.
+   * The same share under the updated battle rules. Their soft accuracy cap
+   * lets a third Lure roll 96%, and at 0.4 that made luring a full-HP Lv. 13
+   * beat knocking it out.
    */
-  luredCarry: 0.5,
+  luredCarryUpdatedRules: 0.5,
   /** Missing a one-turn clear, scaled by the chance of missing it. */
   clear: 6,
   /** Each effective gag level spent (level × calculator conserve weight). */
@@ -86,6 +88,13 @@ export const safeWeights = {
   /** Each expected point of Boiler damage outside Defensive Strategy. */
   boss: 0.15,
 };
+
+/** Share of a lured or remote-held Cog's threat that still counts under these rules. */
+export function luredCarry(rules?: BattleRules) {
+  return rules === 'updated'
+    ? safeWeights.luredCarryUpdatedRules
+    : safeWeights.luredCarry;
+}
 
 /** A gag's spend in calculator terms: its level times your conserve weight. */
 export function gagPrice(
@@ -153,7 +162,7 @@ export function estimateQuickPlan(
     for (const cog of result.after.cogs) {
       if (!cog.hp) continue;
       const health = Math.min(1, cog.hp / calculateCogHealth(cog.level));
-      const held = cog.lure > 0 || cog.remote ? safeWeights.luredCarry : 1;
+      const held = cog.lure > 0 || cog.remote ? luredCarry(state.rules) : 1;
       lingering +=
         probability * threatWeight(cog.level) * (0.5 + 0.5 * health) * held;
     }
@@ -320,9 +329,11 @@ export function solveQuickBattle(
 ): QuickPlans {
   const options = settings ?? legacyPlannerSettings(allowLevel7);
   const exclude = plannerExclusions(options, board.boiler);
+  const rules = options.rules ?? board.rules;
   const state: BattleState = {
     ...board,
     toons: toonsFromSettings(options, exclude),
+    ...(rules ? { rules } : {}),
   };
   const cheapState = {
     ...state,
@@ -358,6 +369,7 @@ export function solveQuickBattle(
   if (settings && excludesLevel6(exclude)) {
     const unlocked: BattleState = {
       ...board,
+      ...(rules ? { rules } : {}),
       toons: toonsFromSettings(options, escalationExclusions(exclude)),
     };
     const excludedLevel6 = (action: Action) =>

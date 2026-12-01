@@ -16,7 +16,7 @@ import AccuracyPopover from './components/AccuracyPopover';
 import { Footer } from './components/Footer';
 
 import { GagTracks } from './data/gagTracksInfo';
-import { calculateComboAccuracy, calculateCogHealth, calculateMaxCogLevel, calculateTotalDamage, explainComboAccuracy, getGagDmg } from './utils/calculatorUtils';
+import { type BattleRules, calculateComboAccuracy, calculateCogHealth, calculateMaxCogLevel, calculateTotalDamage, DEFAULT_BATTLE_RULES, explainComboAccuracy, getGagDmg } from './utils/calculatorUtils';
 import { getUniqueId } from './utils/uniqueUtils';
 
 import type { GagInfo, GagInstance, GagTrack as GagTrackName } from './types';
@@ -56,6 +56,7 @@ type FullSettingsV1 = {
     comboRanking?: ComboRanking;
     valueGagWeights?: GagConserveWeights;
     valueCosts?: ValueRankingCosts;
+    battleRules?: BattleRules;
     hideOverkillAdditions: boolean;
     conserveLevel7Gags: boolean;
     maxGenerated: number;
@@ -130,6 +131,8 @@ function ComboCalculator() {
   const [comboRanking, setComboRanking] = useCalculatorSetting('comboRanking');
   const [valueGagWeights, setValueGagWeights] = useCalculatorSetting('valueGagWeights');
   const [valueCosts, setValueCosts] = useCalculatorSetting('valueCosts');
+  // Classic or updated (New) accuracy and Trap rules, for every number on the page.
+  const [battleRules, setBattleRules] = useCalculatorSetting('battleRules');
   const preferAccuracy = sortMode === 'accuracy';
   const [hideOverkillAdditions, setHideOverkillAdditions] = useCalculatorSetting('hideOverkillAdditions');
   const [conserveLevel7Gags, setConserveLevel7Gags] = useCalculatorSetting('conserveLevel7Gags');
@@ -254,10 +257,11 @@ function ComboCalculator() {
     [activeToonRestrictions, organicRoster, selectedToonMasks],
   );
   const { totalDamage, baseDamage, groupBonus, lureBonus } = useMemo(() => {
-    return calculateTotalDamage(calcSelectedGags, { lured: isTargetAlreadyLured });
-  }, [calcSelectedGags, isTargetAlreadyLured]);
+    return calculateTotalDamage(calcSelectedGags, { lured: isTargetAlreadyLured }, battleRules);
+  }, [calcSelectedGags, isTargetAlreadyLured, battleRules]);
   const selectedTraps = calcSelectedGags.filter(({ track }) => track === 'Trap');
-  const trapsCancel = selectedTraps.length > 1;
+  // Under the New rules two Traps on one Cog cancel; Classic counts the first.
+  const trapsCancel = battleRules === 'updated' && selectedTraps.length > 1;
   const pendingTrap = trapsCancel || calcSelectedGags.some(({ track }) => track === 'Lure')
     ? undefined
     : selectedTraps[0];
@@ -267,8 +271,9 @@ function ComboCalculator() {
       calculateComboAccuracy(calcSelectedGags, effectiveTargetLevel, {
         initialLured: isTargetAlreadyLured,
         targetHpOverride: effectiveTargetHpOverride,
+        rules: battleRules,
       }),
-    [calcSelectedGags, effectiveTargetLevel, isTargetAlreadyLured, effectiveTargetHpOverride],
+    [calcSelectedGags, effectiveTargetLevel, isTargetAlreadyLured, effectiveTargetHpOverride, battleRules],
   );
 
   const accuracyExplanation = useMemo(
@@ -276,8 +281,9 @@ function ComboCalculator() {
       explainComboAccuracy(calcSelectedGags, effectiveTargetLevel, {
         initialLured: isTargetAlreadyLured,
         targetHpOverride: effectiveTargetHpOverride,
+        rules: battleRules,
       }),
-    [calcSelectedGags, effectiveTargetLevel, isTargetAlreadyLured, effectiveTargetHpOverride],
+    [calcSelectedGags, effectiveTargetLevel, isTargetAlreadyLured, effectiveTargetHpOverride, battleRules],
   );
 
   const damageExplanation = useMemo(() => {
@@ -293,8 +299,8 @@ function ComboCalculator() {
   }, [displaySelectedGags, baseDamage, groupBonus, lureBonus, totalDamage]);
 
   const maxCogLevel = useMemo(
-    () => calculateMaxCogLevel(calcSelectedGags),
-    [calcSelectedGags],
+    () => calculateMaxCogLevel(calcSelectedGags, {}, battleRules),
+    [calcSelectedGags, battleRules],
   );
 
   const maxCogExplanation = useMemo(() => {
@@ -344,6 +350,7 @@ function ComboCalculator() {
     setComboRanking('classic');
     setValueGagWeights({ ...DEFAULT_VALUE_GAG_WEIGHTS });
     setValueCosts({ ...DEFAULT_VALUE_RANKING_COSTS });
+    setBattleRules(DEFAULT_BATTLE_RULES);
     setHideOverkillAdditions(true);
     setConserveLevel7Gags(false);
     setMaxGenerated(DEFAULT_MAX_GENERATED);
@@ -372,6 +379,7 @@ function ComboCalculator() {
         comboRanking,
         valueGagWeights,
         valueCosts,
+        battleRules,
         hideOverkillAdditions,
         conserveLevel7Gags,
         maxGenerated,
@@ -407,6 +415,7 @@ function ComboCalculator() {
     comboRanking,
     valueGagWeights,
     valueCosts,
+    battleRules,
     hideOverkillAdditions,
     conserveLevel7Gags,
     maxGenerated,
@@ -549,8 +558,9 @@ function ComboCalculator() {
         setGagConserveWeights(next);
       }
 
-      // Older exports predate the New ranking, so they restore Classic.
+      // Older exports predate the New ranking and rules, so they restore Classic.
       setComboRanking(s.comboRanking === 'value' ? 'value' : 'classic');
+      setBattleRules(s.battleRules === 'updated' ? 'updated' : 'classic');
       if (s.valueGagWeights && typeof s.valueGagWeights === 'object') {
         setValueGagWeights(mergeWeights(DEFAULT_VALUE_GAG_WEIGHTS, s.valueGagWeights));
       }
@@ -699,6 +709,7 @@ function ComboCalculator() {
       sortWeights,
       gagConserveWeights: valueRanking ? valueGagWeights : gagConserveWeights,
       valueCosts,
+      rules: battleRules,
       preferAccuracy,
       hideOverkillAdditions,
       conserveLevel7Gags,
@@ -722,6 +733,7 @@ function ComboCalculator() {
     valueRanking,
     valueGagWeights,
     valueCosts,
+    battleRules,
     preferAccuracy,
     hideOverkillAdditions,
     conserveLevel7Gags,
@@ -786,7 +798,7 @@ function ComboCalculator() {
 
     const hp = effectiveTargetHpOverride ?? calculateCogHealth(effectiveTargetLevel);
 
-    const baseAllHitDamage = calculateTotalDamage(calcSelectedGags, { lured: isTargetAlreadyLured }).totalDamage;
+    const baseAllHitDamage = calculateTotalDamage(calcSelectedGags, { lured: isTargetAlreadyLured }, battleRules).totalDamage;
     const alreadyKills = baseAllHitDamage >= hp;
 
     const keyOf = (g: Pick<GagInfo, 'track' | 'level' | 'name'>) => `${g.track}:${g.level}:${g.name}`;
@@ -804,10 +816,10 @@ function ComboCalculator() {
           if (organicEnabled && !canAddToRoster([candidate])) continue;
           const next = [...calcSelectedGags, candidate];
 
-          const dmg = calculateTotalDamage(next, { lured: isTargetAlreadyLured }).totalDamage;
+          const dmg = calculateTotalDamage(next, { lured: isTargetAlreadyLured }, battleRules).totalDamage;
           if (!alreadyKills && dmg < hp) continue;
 
-          const p = calculateComboAccuracy(next, effectiveTargetLevel, { initialLured: isTargetAlreadyLured, targetHpOverride: effectiveTargetHpOverride });
+          const p = calculateComboAccuracy(next, effectiveTargetLevel, { initialLured: isTargetAlreadyLured, targetHpOverride: effectiveTargetHpOverride, rules: battleRules });
           scored.push({ key: `${keyOf(gag)}${isOrganic ? ':organic' : ''}`, p });
         }
       }
@@ -825,7 +837,7 @@ function ComboCalculator() {
       out[s.key] = Math.max(0, Math.min(1, t));
     }
     return out;
-  }, [showKillHints, effectiveTargetLevel, calcSelectedGags, maxToons, enabledTracks, isTargetAlreadyLured, effectiveTargetHpOverride, organicEnabled, canAddToRoster]);
+  }, [showKillHints, effectiveTargetLevel, calcSelectedGags, maxToons, enabledTracks, isTargetAlreadyLured, effectiveTargetHpOverride, organicEnabled, canAddToRoster, battleRules]);
 
 
 
@@ -856,6 +868,7 @@ function ComboCalculator() {
                   onLevelHover={handleCogLevelHover}
                   activeLevel={effectiveTargetLevel}
                   isTargetAlreadyLured={isTargetAlreadyLured}
+                  battleRules={battleRules}
                 />
 
                 {/* Controls under graph */}
@@ -982,6 +995,7 @@ function ComboCalculator() {
                 <CalculationDisplay
                   selectedGags={displaySelectedGags}
                   isTargetAlreadyLured={isTargetAlreadyLured}
+                  battleRules={battleRules}
                   onAlreadyLuredChange={setIsTargetAlreadyLured}
                   onSelectionChanged={handleSelectionChanged}
                   totalDamage={totalDamage}
@@ -1089,6 +1103,8 @@ function ComboCalculator() {
                   onSortModeChange={handleSortModeChange}
                   comboRanking={comboRanking}
                   onComboRankingChange={setComboRanking}
+                  battleRules={battleRules}
+                  onBattleRulesChange={setBattleRules}
                   sortWeights={sortWeights}
                   onSortWeightsChange={handleSortWeightsChange}
                   gagConserveWeights={gagConserveWeights}

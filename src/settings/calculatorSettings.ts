@@ -17,6 +17,10 @@ import {
   DEFAULT_VALUE_RANKING_COSTS,
   type ValueRankingCosts,
 } from '../utils/valueRanking';
+import {
+  type BattleRules,
+  DEFAULT_BATTLE_RULES,
+} from '../utils/calculatorUtils';
 
 /** Classic keeps the original sort modes and weights; 'value' is the New ranking. */
 export type ComboRanking = 'classic' | 'value';
@@ -68,6 +72,8 @@ export interface CalculatorSettings {
   /** Per-gag weights for the New ranking, separate from the Classic gagConserveWeights. */
   valueGagWeights: GagConserveWeights;
   valueCosts: ValueRankingCosts;
+  /** Accuracy and Trap rules for every calculation: Classic, or 'updated' (shown as New). */
+  battleRules: BattleRules;
 }
 
 export function defaultCalculatorSettings(): CalculatorSettings {
@@ -88,6 +94,7 @@ export function defaultCalculatorSettings(): CalculatorSettings {
     comboRanking: 'classic',
     valueGagWeights: { ...DEFAULT_VALUE_GAG_WEIGHTS },
     valueCosts: { ...DEFAULT_VALUE_RANKING_COSTS },
+    battleRules: DEFAULT_BATTLE_RULES,
   };
 }
 

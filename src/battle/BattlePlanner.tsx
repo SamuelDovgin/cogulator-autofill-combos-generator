@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import mark from '../../assets/logo/finalCogIcon-square.png';
+import { useCalculatorSetting } from '../settings/calculatorSettings';
 import { BattleResults } from './BattleResults';
 import { BoilerInput, CogInput, ToonInventory } from './BattleSetup';
 import {
@@ -52,6 +53,8 @@ export function BattlePlanner({
   const [inactiveToons, setInactiveToons] = useState<BattleState['toons']>([]);
   const setupHeading = useRef<HTMLHeadingElement>(null);
   const nextCogId = useRef(Math.max(0, ...state.cogs.map(({ id }) => id)) + 1);
+  // The calculator's battle rules (Classic or New) apply to this projection too.
+  const [battleRules] = useCalculatorSetting('battleRules');
 
   useEffect(() => {
     if (!request || !visible) return;
@@ -79,9 +82,12 @@ export function BattlePlanner({
       setLoading(false);
       worker.terminate();
     };
-    worker.postMessage(request);
+    worker.postMessage({
+      ...request,
+      state: { ...request.state, rules: battleRules },
+    });
     return () => worker.terminate();
-  }, [request, visible]);
+  }, [request, visible, battleRules]);
 
   function edit(next: BattleState) {
     setState(next);
@@ -323,10 +329,11 @@ export function BattlePlanner({
           <summary>How the planner works</summary>
           <p>
             It searches up to 12 rounds from the visible lineup. Gags use maxed
-            damage and track experience. Accuracy estimates use the
-            calculator’s soft cap, taken from the TTR wiki because the game
-            doesn’t publish it. Each planned action is charged to its Toon’s
-            inventory.
+            damage and track experience.{' '}
+            {battleRules === 'classic'
+              ? 'Accuracy estimates retain the calculator’s 95% cap. The live game’s soft-cap formula is unpublished.'
+              : 'Accuracy estimates use the calculator’s soft cap, taken from the TTR wiki because the game doesn’t publish it.'}{' '}
+            Each planned action is charged to its Toon’s inventory.
           </p>
           <p>
             Boiler phases and entered Gag Ordinance advance automatically.

@@ -4,6 +4,7 @@ import { GAGS } from '../data/gagsInfo';
 import type { ExcludeLevels } from '../settings/calculatorSettings';
 import type { GagInfo, GagTrack as GagTrackName } from '../types';
 import type { FillToKillOption, FillToKillRequest, ToonRestriction, RankingMode, SortWeights, GagConserveWeights } from '../utils/fillToKillOptionsWorker';
+import type { BattleRules } from '../utils/calculatorUtils';
 import type { OrganicTrack } from '../utils/toonTracks';
 import type { ValueRankingCosts } from '../utils/valueRanking';
 
@@ -25,6 +26,7 @@ type ComputeArgs = {
   sortWeights: SortWeights;
   gagConserveWeights: GagConserveWeights;
   valueCosts?: ValueRankingCosts;
+  rules?: BattleRules;
   lureTrackMultiplier?: number;
   preferAccuracy: boolean; // back-compat (ignored when sortMode='weighted')
   hideOverkillAdditions: boolean;
@@ -126,6 +128,7 @@ export function useFillToKillOptions() {
       sortWeights,
       gagConserveWeights,
       valueCosts,
+      rules,
       preferAccuracy,
       hideOverkillAdditions,
       conserveLevel7Gags,
@@ -151,6 +154,7 @@ export function useFillToKillOptions() {
         sortWeights,
         gagConserveWeights,
         ...(sortMode === 'value' ? { valueCosts } : {}),
+        rules,
         toonRestrictions,
         organicTracks,
         conserveLevel7Gags,

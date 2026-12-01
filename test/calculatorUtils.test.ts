@@ -15,28 +15,41 @@ import {
   getTargetDefense,
 } from '../src/utils/calculatorUtils';
 
-// Rules checked against https://toontownrewritten.wiki/Accuracy and /Lure.
-describe('game rules', () => {
-  it('uses -60 defense for Lv. 13-15 Cogs and -65 from Lv. 16', () => {
-    expect([12, 13, 15, 16, 19, 20].map(getTargetDefense)).toEqual([
+// New ('updated') rules checked against https://toontownrewritten.wiki/Accuracy and /Lure.
+// Classic rules keep the calculator's original math, which every other test here covers.
+describe('battle rules', () => {
+  const updated = { rules: 'updated' as const };
+
+  it('uses -60 defense for Lv. 13-15 and -65 from Lv. 16 under the New rules', () => {
+    const levels = [12, 13, 15, 16, 19, 20];
+    expect(levels.map((level) => getTargetDefense(level, 'updated'))).toEqual([
       -55, -60, -60, -65, -65, -65,
     ]);
-    // Elephant Trunk rolls 95 + 60 - 65 = 90 against Lv. 16.
-    expect(calculateComboAccuracy([GAGS.ElephantTrunk], 16, { targetHpOverride: 1 })).toBe(0.9);
+    expect(levels.map((level) => getTargetDefense(level, 'classic'))).toEqual([
+      -55, -60, -60, -60, -60, -65,
+    ]);
+    // Elephant Trunk rolls 95 + 60 - 65 = 90 against Lv. 16, and 95 under Classic rules.
+    expect(calculateComboAccuracy([GAGS.ElephantTrunk], 16, { targetHpOverride: 1, ...updated })).toBe(0.9);
+    expect(calculateComboAccuracy([GAGS.ElephantTrunk], 16, { targetHpOverride: 1 })).toBe(0.95);
   });
 
-  it('applies the soft cap past 95 and the 5 floor', () => {
+  it('applies the soft cap past 95 under the New rules and a hard 95 under Classic', () => {
     const rolls = [4, 94, 95, 109, 110, 129, 130, 154, 155, 184, 185, 219, 220, 300];
-    expect(rolls.map(finalHitChance)).toEqual([
+    expect(rolls.map((roll) => finalHitChance(roll, 'updated'))).toEqual([
       5, 94, 95, 95, 96, 96, 97, 97, 98, 98, 99, 99, 100, 100,
     ]);
+    expect(rolls.map((roll) => finalHitChance(roll, 'classic'))).toEqual([
+      5, 94, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95,
+    ]);
     // Seltzer Bottle against Lv. 8 rolls 95 + 60 - 35 = 120.
-    expect(calculateComboAccuracy([GAGS.SeltzerBottle], 8, { targetHpOverride: 1 })).toBe(0.96);
-    expect(explainComboAccuracy([GAGS.SeltzerBottle], 8)).toContain('= 96%');
+    expect(calculateComboAccuracy([GAGS.SeltzerBottle], 8, { targetHpOverride: 1, ...updated })).toBe(0.96);
+    expect(explainComboAccuracy([GAGS.SeltzerBottle], 8, updated)).toContain('= 96%');
+    expect(calculateComboAccuracy([GAGS.SeltzerBottle], 8, { targetHpOverride: 1 })).toBe(0.95);
+    expect(explainComboAccuracy([GAGS.SeltzerBottle], 8)).toContain('Modeled attack rolls cap at 95%');
   });
 
-  it('grants multi-Lure bonuses by tier', () => {
-    const bonus = (...gags: GagInfo[]) => calculateLureComboBonus(gags);
+  it('grants multi-Lure bonuses by tier under the New rules', () => {
+    const bonus = (...gags: GagInfo[]) => calculateLureComboBonus(gags, 'updated');
     expect(bonus(GAGS.TenDollarBill, GAGS.TenDollarBill)).toBe(20);
     expect(bonus(GAGS.TenDollarBill, GAGS.FiveDollarBill)).toBe(15);
     expect(bonus(GAGS.TenDollarBill, GAGS.OneDollarBill)).toBe(10);
@@ -46,16 +59,21 @@ describe('game rules', () => {
     expect(bonus(GAGS.TenDollarBill, GAGS.FiveDollarBill, GAGS.OneDollarBill)).toBe(25);
     // A single Lure and a group Lure never combine.
     expect(bonus(GAGS.TenDollarBill, GAGS.HypnoGoggles)).toBe(0);
+    // Classic rules step down by level: $10 Bill (5) + $5 Bill (3) is two levels apart.
+    expect(calculateLureComboBonus([GAGS.TenDollarBill, GAGS.FiveDollarBill])).toBe(10);
   });
 
-  it('cancels two Traps on one Cog, so Lure lures it instead', () => {
+  it('cancels two Traps on one Cog under the New rules, so Lure lures it instead', () => {
     const gags = [GAGS.TNT, GAGS.Trapdoor, GAGS.TenDollarBill, GAGS.WholeCreamPie];
     // No Trap damage; the lured Cog takes 40 + 20 Lure bonus from the pie.
-    expect(calculateTotalDamage(gags)).toMatchObject({ baseDamage: 40, lureBonus: 20, totalDamage: 60 });
-    expect(calculateComboAccuracy(gags, 10)).toBe(0);
-    expect(explainComboAccuracy(gags, 10)).toContain('Two Traps on one Cog cancel each other');
+    expect(calculateTotalDamage(gags, {}, 'updated')).toMatchObject({ baseDamage: 40, lureBonus: 20, totalDamage: 60 });
+    expect(calculateComboAccuracy(gags, 10, updated)).toBe(0);
+    expect(explainComboAccuracy(gags, 10, updated)).toContain('Two Traps on one Cog cancel each other');
     // One Trap still springs.
-    expect(calculateComboAccuracy([GAGS.TNT, GAGS.TenDollarBill], 10)).toBe(0.95);
+    expect(calculateComboAccuracy([GAGS.TNT, GAGS.TenDollarBill], 10, updated)).toBe(0.95);
+    // Classic rules count the first Trap: TNT 180 + pie 40.
+    expect(calculateTotalDamage(gags).totalDamage).toBe(220);
+    expect(explainComboAccuracy(gags, 10)).not.toContain('cancel each other');
   });
 });
 
@@ -212,10 +230,21 @@ describe('lure, organic throw', () => {
   });
 });
 
-describe('multiple traps cancel each other', () => {
-  // https://toontownrewritten.wiki/Trap: Traps on the same Cog cancel each other out.
+describe('multiple trap', () => {
   const gags = [GAGS.Rake, GAGS.Trapdoor, GAGS.Quicksand, GAGS.TenDollarBill];
   const result = calculateTotalDamage(gags);
+  expectDamages(result, {
+    baseDamage: 20,
+    groupBonus: 0,
+    lureBonus: 0,
+    totalDamage: 20,
+  });
+});
+
+describe('multiple traps cancel each other under the New rules', () => {
+  // https://toontownrewritten.wiki/Trap: Traps on the same Cog cancel each other out.
+  const gags = [GAGS.Rake, GAGS.Trapdoor, GAGS.Quicksand, GAGS.TenDollarBill];
+  const result = calculateTotalDamage(gags, {}, 'updated');
   expectDamages(result, {
     baseDamage: 0,
     groupBonus: 0,

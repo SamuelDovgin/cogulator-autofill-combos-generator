@@ -1,5 +1,6 @@
 import type { GagTrack } from '../types';
 import {
+  type BattleRules,
   calculateCogHealth,
   finalHitChance,
   getTargetDefense,
@@ -20,7 +21,12 @@ import {
 } from './model';
 import { type PlannerSettings, toonsFromSettings } from './plannerSettings';
 import { resolveRound } from './resolveRound';
-import { gagPrice, safeWeights, threatWeight } from './solveQuickBattle';
+import {
+  gagPrice,
+  luredCarry,
+  safeWeights,
+  threatWeight,
+} from './solveQuickBattle';
 
 /** A remote a Toon places this round. */
 export interface RemotePick {
@@ -133,8 +139,8 @@ function* tierSets(count: number): Generator<RemoteTier[]> {
     for (const rest of tierSets(count - 1)) yield [tier, ...rest];
 }
 
-const hitChance = (accuracy: number, level: number) =>
-  finalHitChance(accuracy + 60 + getTargetDefense(level)) / 100;
+const hitChance = (accuracy: number, level: number, rules?: BattleRules) =>
+  finalHitChance(accuracy + 60 + getTargetDefense(level, rules), rules) / 100;
 
 /** Every set of remote picks the free Toons can place this round. */
 function remotePickSets(
@@ -220,6 +226,7 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
     cogs,
     toons,
     boiler: { ...input.boiler, phase: 'Defensive', turns: rounds },
+    ...(settings.rules ? { rules: settings.rules } : {}),
   };
   const everyone = toons.map((_, toon) => toon);
   const fixed = everyone.map((toon) => input.fixed?.[toon]);
@@ -286,6 +293,7 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
         maxResults: 1,
         maxGenerated: 2000,
         valueCosts: settings.valueCosts,
+        rules: settings.rules,
         toggles: { lureTrackMultiplier: settings.lureTrackMultiplier },
       });
       finisherCache.set(key, best);
@@ -308,7 +316,8 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
         if (toons[toon].stock[id] <= 0) continue;
         const cost =
           gagPrice(gag, settings.gagConserveWeights) * safeWeights.gag +
-          (1 - hitChance(gag.accuracy, cog.level)) * defenseWeights.promotion;
+          (1 - hitChance(gag.accuracy, cog.level, settings.rules)) *
+            defenseWeights.promotion;
         if (!best || cost < best.cost)
           best = {
             action: { toon, kind: 'gag', gag: id, target: cog.id },
@@ -372,7 +381,7 @@ export function solveDefense(input: DefenseInput): DefensePlans | undefined {
         total +
         threatWeight(cog.level) *
           (0.5 + 0.5 * Math.min(1, cog.hp / calculateCogHealth(cog.level))) *
-          (cog.remote ? safeWeights.luredCarry : 1),
+          (cog.remote ? luredCarry(settings.rules) : 1),
       0,
     );
     const gags = schedule

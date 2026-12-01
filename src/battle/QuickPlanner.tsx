@@ -823,8 +823,10 @@ export default function QuickPlanner({ visible }: { visible: boolean }) {
                   weights. Toons are maxed, with enough gags for the current
                   turn. Once the Boiler can take damage, Lv. 6 Sound, Throw and
                   Squirt open up for it. The search compares a limited set of
-                  lineups. Odds use shared rolls and the calculator’s soft-cap
-                  model, which lets strong rolls pass 95%.
+                  lineups.{' '}
+                  {calculatorSettings.battleRules === 'updated'
+                    ? 'Odds use shared rolls and the calculator’s soft-cap model, which lets strong rolls pass 95%.'
+                    : 'Odds use shared rolls and the calculator’s 95% cap model. The live game uses a soft cap.'}
                 </p>
               </details>
             </section>
